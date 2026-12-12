@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from homeassistant.const import CONF_TOKEN
+from homeassistant.const import CONF_CLIENT_ID, CONF_CLIENT_SECRET
 from myelectricaldatapy import (
     ATTR_PRICE,
     ATTR_PRICES,
@@ -51,11 +51,12 @@ def config_entry(pdl: str) -> MockConfigEntry:
         domain=DOMAIN,
         title=f"Linky ({pdl})",
         unique_id=pdl,
-        version=4,
+        version=5,
         data={CONF_PDL: pdl},
         options={
             CONF_AUTH: {
-                CONF_TOKEN: "fake-token",
+                CONF_CLIENT_ID: "fake-id",
+                CONF_CLIENT_SECRET: "fake-secret",
                 CONF_ECOWATT: False,
                 CONF_SUBSCRIPTION: ATTR_STANDARD,
             },

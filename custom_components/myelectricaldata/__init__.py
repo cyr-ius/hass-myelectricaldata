@@ -3,6 +3,7 @@
 import logging
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_TOKEN
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 from myelectricaldatapy.const import (
@@ -140,6 +141,19 @@ async def async_migrate_entry(
 
         hass.config_entries.async_update_entry(entry, options=options, version=4)
         _LOGGER.debug("Migrated entry %s to version 4", entry.entry_id)
+
+    if entry.version == 4:
+        # The MyElectricalData v2 API replaced the personal token with OAuth 2.0
+        # client credentials (client_id / client_secret). The old token cannot
+        # be converted: drop it, the coordinator then raises
+        # ConfigEntryAuthFailed and Home Assistant starts a reauth flow.
+        options = {**entry.options}
+        auth = {**options.get(CONF_AUTH, {})}
+        auth.pop(CONF_TOKEN, None)
+        options[CONF_AUTH] = auth
+
+        hass.config_entries.async_update_entry(entry, options=options, version=5)
+        _LOGGER.debug("Migrated entry %s to version 5", entry.entry_id)
 
     return True
 

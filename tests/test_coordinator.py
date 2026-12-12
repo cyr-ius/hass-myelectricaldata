@@ -16,6 +16,7 @@ from myelectricaldatapy import (
     ATTR_PRICE,
     ATTR_STANDARD,
     DAILY_CONSUM,
+    AuthenticationError,
     EnedisException,
     LimitReached,
     Subscription,
@@ -82,6 +83,27 @@ def test_parse_next_access_time_without_timezone_defaults_to_utc():
     assert parsed == dt(2026, 9, 5, 16, 0, 0, tzinfo=UTC)
 
 
+def test_parse_next_access_time_iso_retry_at():
+    """The v2 gateway ``retry_at`` is an ISO 8601 timestamp."""
+    parsed = _parse_next_access_time("2026-12-12T15:00:00Z")
+    assert parsed == dt(2026, 12, 12, 15, 0, tzinfo=UTC)
+
+
+def test_parse_next_access_time_retry_after_seconds():
+    """A 429 ``Retry-After`` header may hold a number of seconds."""
+    before = dt_util.utcnow()
+    parsed = _parse_next_access_time("120")
+    assert parsed is not None
+    assert before + timedelta(seconds=119) <= parsed
+    assert parsed <= dt_util.utcnow() + timedelta(seconds=121)
+
+
+def test_parse_next_access_time_retry_after_http_date():
+    """A 429 ``Retry-After`` header may hold an HTTP date."""
+    parsed = _parse_next_access_time("Sat, 12 Dec 2026 15:00:00 GMT")
+    assert parsed == dt(2026, 12, 12, 15, 0, tzinfo=UTC)
+
+
 def test_parse_next_access_time_none_or_garbage():
     assert _parse_next_access_time(None) is None
     assert _parse_next_access_time("not-a-date") is None
@@ -110,6 +132,47 @@ async def test_async_setup_builds_api(recorder_mock, coordinator):
     assert mock_cls.called
     assert coordinator.api is api
     api.set_ecowatt_subscription.assert_called_once_with(False)
+
+
+async def test_async_setup_passes_client_credentials(recorder_mock, coordinator):
+    """The OAuth 2.0 client credentials of the entry reach EnedisByPDL."""
+    with patch(
+        "custom_components.myelectricaldata.coordinator.EnedisByPDL",
+        return_value=_make_api_mock(),
+    ) as mock_cls:
+        await coordinator._async_setup()
+
+    assert mock_cls.call_args.kwargs["client_id"] == "fake-id"
+    assert mock_cls.call_args.kwargs["client_secret"] == "fake-secret"
+
+
+async def test_async_setup_without_credentials_requests_reauth(
+    recorder_mock, hass, coordinator, config_entry
+):
+    """An entry migrated from the token API has no credentials: reauth."""
+    from homeassistant.exceptions import ConfigEntryAuthFailed
+
+    hass.config_entries.async_update_entry(
+        config_entry,
+        options={
+            **config_entry.options,
+            CONF_AUTH: {CONF_SUBSCRIPTION: ATTR_STANDARD},
+        },
+    )
+    with pytest.raises(ConfigEntryAuthFailed):
+        await coordinator._async_setup()
+
+
+async def test_async_update_data_auth_error_requests_reauth(recorder_mock, coordinator):
+    """Rejected credentials raise ConfigEntryAuthFailed (reauth flow)."""
+    from homeassistant.exceptions import ConfigEntryAuthFailed
+
+    api = _make_api_mock()
+    api.async_update = AsyncMock(side_effect=AuthenticationError("invalid_client"))
+    coordinator.api = api
+
+    with pytest.raises(ConfigEntryAuthFailed):
+        await coordinator._async_update_data()
 
 
 async def test_async_setup_wraps_enedis_error(recorder_mock, coordinator):

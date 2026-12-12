@@ -3,17 +3,20 @@
 import logging
 from datetime import UTC, date, timedelta
 from datetime import datetime as dt
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
+    CONF_CLIENT_ID,
+    CONF_CLIENT_SECRET,
     CONF_ENTITY_ID,
-    CONF_TOKEN,
     CONF_UNIQUE_ID,
     EVENT_RECORDER_5MIN_STATISTICS_GENERATED,
     EVENT_RECORDER_HOURLY_STATISTICS_GENERATED,
 )
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.event import async_track_point_in_time
@@ -22,6 +25,7 @@ from homeassistant.util import dt as dt_util
 from myelectricaldatapy import (
     DAILY_CONSUM,
     DAILY_PROD,
+    AuthenticationError,
     Enedis,
     EnedisByPDL,
     EnedisException,
@@ -88,15 +92,26 @@ def _parse_activation_date(value: str | None) -> date | None:
         return None
 
 
-def _parse_next_access_time(value: str | None) -> dt | None:
-    """Parse the raw ``nextAccessTime`` carried by a ThrottlingError.
+def _parse_next_access_time(value: str | int | None) -> dt | None:
+    """Parse the raw ``next_access_time`` carried by a ThrottlingError.
 
-    The gateway formats it as ``2026-Sep-05 16:00:00+0000 UTC`` (English month
-    abbreviation, redundant trailing timezone name).
+    The v2 gateway gives an ISO 8601 ``retry_at`` (``2026-12-12T15:00:00Z``)
+    in its JSON body, or the ``Retry-After`` header of an HTTP 429 (a number
+    of seconds or an HTTP date). The legacy gateway formatted it as
+    ``2026-Sep-05 16:00:00+0000 UTC``.
     """
-    if not value:
+    if value is None or value == "":
         return None
-    raw = value.removesuffix(" UTC").strip()
+    raw = str(value).strip()
+    if raw.isdigit():
+        return dt_util.utcnow() + timedelta(seconds=int(raw))
+    if (parsed := dt_util.parse_datetime(raw)) is not None:
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+    try:
+        return parsedate_to_datetime(raw)
+    except TypeError, ValueError:
+        pass
+    raw = raw.removesuffix(" UTC").strip()
     for fmt in ("%Y-%b-%d %H:%M:%S%z", "%Y-%b-%d %H:%M:%S"):
         try:
             parsed = dt.strptime(raw, fmt)
@@ -130,8 +145,24 @@ class EnedisDataUpdateCoordinator(DataUpdateCoordinator):
             update_interval=SCAN_INTERVAL,
         )
 
+    def _credentials(self) -> tuple[str, str]:
+        """Return the OAuth 2.0 client credentials of the entry.
+
+        Entries migrated from the token-based API have none until the user
+        goes through the reauth flow.
+        """
+        auth = self.config_entry.options.get(CONF_AUTH, {})
+        client_id = auth.get(CONF_CLIENT_ID)
+        client_secret = auth.get(CONF_CLIENT_SECRET)
+        if not client_id or not client_secret:
+            raise ConfigEntryAuthFailed(
+                "MyElectricalData client credentials are missing"
+            )
+        return client_id, client_secret
+
     async def _async_setup(self) -> None:
         """Set up the coordinator."""
+        client_id, client_secret = self._credentials()
         try:
             subscription = getattr(
                 Subscription,
@@ -139,7 +170,8 @@ class EnedisDataUpdateCoordinator(DataUpdateCoordinator):
             )
             self.api = EnedisByPDL(
                 pdl=self.pdl,
-                token=self.config_entry.options[CONF_AUTH][CONF_TOKEN],
+                client_id=client_id,
+                client_secret=client_secret,
                 subscription=subscription,
                 session=async_create_clientsession(self.hass),
                 timeout=30,
@@ -391,9 +423,11 @@ class EnedisDataUpdateCoordinator(DataUpdateCoordinator):
         the boundary in about log2(days) calls. Returns None when ``start``
         is already accepted, and today when even yesterday is refused.
         """
+        client_id, client_secret = self._credentials()
         client = Enedis(
-            self.config_entry.options[CONF_AUTH][CONF_TOKEN],
-            async_create_clientsession(self.hass),
+            client_id=client_id,
+            client_secret=client_secret,
+            session=async_create_clientsession(self.hass),
         )
 
         async def accepted(day: date) -> bool:
@@ -496,6 +530,10 @@ class EnedisDataUpdateCoordinator(DataUpdateCoordinator):
         try:
             await self.api.async_update()
             _LOGGER.debug("Refresh data: %s", self.api.last_refresh)
+        except AuthenticationError as error:
+            raise ConfigEntryAuthFailed(
+                f"MyElectricalData rejected the client credentials: {error}"
+            ) from error
         except ThrottlingError as error:
             next_access = _parse_next_access_time(error.next_access_time)
             _LOGGER.warning("Gateway throttled: %s", error)

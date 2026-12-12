@@ -48,7 +48,7 @@ PRODUCTION_DAILY = "daily_production"
 PRODUCTION_DETAIL = "production_load_curve"
 REBUILD_SERVICE = "rebuild_data"
 SAVE = "save"
-URL = "https://myelectricaldata.fr"
+URL = "https://www.v2.myelectricaldata.fr"
 DEFAULT_CONSUMPTION_TEMPO = {
     ATTR_PRICES: {
         ATTR_STANDARD: {

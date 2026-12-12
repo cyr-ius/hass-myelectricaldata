@@ -1,6 +1,7 @@
 """Config flow to configure integration."""
 
 import logging
+from collections.abc import Mapping
 from datetime import datetime as dt
 from typing import Any
 
@@ -11,18 +12,22 @@ from homeassistant.config_entries import (
     ConfigEntryBaseFlow,
     ConfigFlowResult,
 )
-from homeassistant.const import CONF_TOKEN
-from homeassistant.core import callback
+from homeassistant.const import CONF_CLIENT_ID, CONF_CLIENT_SECRET
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.selector import (
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
     TimeSelector,
     TimeSelectorConfig,
 )
 from myelectricaldatapy import (
+    AuthenticationError,
     Enedis,
     EnedisException,
     Prices,
@@ -78,10 +83,13 @@ PRODUCTION_CHOICE = [DAILY_PROD, DETAIL_PROD]
 CONSUMPTION_CHOICE = [DAILY_CONSUM, DETAIL_CONSUM]
 SUBSCRIBER_CHOICE = [ATTR_STANDARD, ATTR_HPHC, ATTR_TEMPO]
 
+SECRET_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+
 DATA_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_PDL): str,
-        vol.Required(CONF_TOKEN): str,
+        vol.Required(CONF_CLIENT_ID): str,
+        vol.Required(CONF_CLIENT_SECRET): SECRET_SELECTOR,
         vol.Required(CONF_ECOWATT, default=False): bool,
         vol.Required(CONF_PRODUCTION, default=False): bool,
         vol.Required(CONF_CONSUMPTION, default=False): bool,
@@ -94,6 +102,31 @@ DATA_SCHEMA = vol.Schema(
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _create_api(hass: HomeAssistant, client_id: str, client_secret: str) -> Enedis:
+    """Return a MyElectricalData client for the given OAuth 2.0 credentials."""
+    return Enedis(
+        client_id=client_id,
+        client_secret=client_secret,
+        session=async_create_clientsession(hass),
+        timeout=30,
+    )
+
+
+async def _async_validate_access(api: Enedis, pdl: str) -> str | None:
+    """Check the credentials and the PDL, returning an error key on failure."""
+    try:
+        has_access = await api.async_has_access(pdl)
+    except AuthenticationError as error:
+        _LOGGER.error(error)
+        return "invalid_auth"
+    except EnedisException as error:
+        _LOGGER.error(error)
+        return "cannot_connect"
+    if not has_access:
+        return "invalid_pdl"
+    return None
 
 
 async def _async_tempo_defaults(api: Enedis) -> dict[str, Any]:
@@ -297,7 +330,7 @@ class MyElectricalFlowHandler(
 ):
     """Handle a config flow."""
 
-    VERSION = 4
+    VERSION = 5
 
     def __init__(self) -> None:
         """Initialize the config flow."""
@@ -319,16 +352,11 @@ class MyElectricalFlowHandler(
         errors = {}
         if user_input is not None:
             self._async_abort_entries_match({CONF_PDL: user_input[CONF_PDL]})
-            api = Enedis(
-                token=user_input[CONF_TOKEN],
-                session=async_create_clientsession(self.hass),
-                timeout=30,
+            api = _create_api(
+                self.hass, user_input[CONF_CLIENT_ID], user_input[CONF_CLIENT_SECRET]
             )
-            try:
-                await api.async_has_access(user_input[CONF_PDL])
-            except EnedisException as error:
-                _LOGGER.error(error)
-                errors["base"] = "cannot_connect"
+            if error := await _async_validate_access(api, user_input[CONF_PDL]):
+                errors["base"] = error
             else:
                 self._data = user_input
                 if user_input[CONF_SUBSCRIPTION] == ATTR_TEMPO:
@@ -343,7 +371,60 @@ class MyElectricalFlowHandler(
                 return await self.async_step_pricing()
 
         return self.async_show_form(
-            step_id="user", data_schema=DATA_SCHEMA, errors=errors
+            step_id="user",
+            data_schema=self.add_suggested_values_to_schema(DATA_SCHEMA, user_input),
+            errors=errors,
+        )
+
+    async def async_step_reauth(
+        self, entry_data: Mapping[str, Any]
+    ) -> ConfigFlowResult:
+        """Ask for new client credentials.
+
+        Started when the credentials are rejected, or missing on an entry
+        migrated from the token-based API.
+        """
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Validate and store the new client credentials."""
+        entry = self._get_reauth_entry()
+        auth = entry.options.get(CONF_AUTH, {})
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            api = _create_api(
+                self.hass, user_input[CONF_CLIENT_ID], user_input[CONF_CLIENT_SECRET]
+            )
+            if error := await _async_validate_access(api, entry.data[CONF_PDL]):
+                errors["base"] = error
+            else:
+                return self.async_update_reload_and_abort(
+                    entry,
+                    options={
+                        **entry.options,
+                        CONF_AUTH: {
+                            **auth,
+                            CONF_CLIENT_ID: user_input[CONF_CLIENT_ID],
+                            CONF_CLIENT_SECRET: user_input[CONF_CLIENT_SECRET],
+                        },
+                    },
+                )
+
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_CLIENT_ID,
+                        default=(user_input or auth).get(CONF_CLIENT_ID, ""),
+                    ): str,
+                    vol.Required(CONF_CLIENT_SECRET): SECRET_SELECTOR,
+                }
+            ),
+            description_placeholders={"pdl": entry.data[CONF_PDL]},
+            errors=errors,
         )
 
     async def async_step_pricing(
@@ -440,7 +521,8 @@ class MyElectricalFlowHandler(
         data = {CONF_PDL: self._data[CONF_PDL]}
         opts: dict[str, Any] = {
             CONF_AUTH: {
-                CONF_TOKEN: self._data[CONF_TOKEN],
+                CONF_CLIENT_ID: self._data[CONF_CLIENT_ID],
+                CONF_CLIENT_SECRET: self._data[CONF_CLIENT_SECRET],
                 CONF_ECOWATT: self._data[CONF_ECOWATT],
                 CONF_SUBSCRIPTION: self._data[CONF_SUBSCRIPTION],
             }
@@ -499,9 +581,13 @@ class MyElectricalDataOptionsFlowHandler(_RulesFlowMixin, config_entries.Options
         schema = vol.Schema(
             {
                 vol.Required(
-                    CONF_TOKEN,
-                    default=self._data[step_id].get(CONF_TOKEN),
+                    CONF_CLIENT_ID,
+                    default=self._data[step_id].get(CONF_CLIENT_ID, ""),
                 ): str,
+                vol.Required(
+                    CONF_CLIENT_SECRET,
+                    default=self._data[step_id].get(CONF_CLIENT_SECRET, ""),
+                ): SECRET_SELECTOR,
                 vol.Required(
                     CONF_ECOWATT,
                     default=self._data[step_id].get(CONF_ECOWATT, False),
@@ -516,7 +602,20 @@ class MyElectricalDataOptionsFlowHandler(_RulesFlowMixin, config_entries.Options
                 ),
             }
         )
-        if user_input is not None:
+        errors: dict[str, str] = {}
+        if user_input is not None and (
+            user_input[CONF_CLIENT_ID] != self._data[step_id].get(CONF_CLIENT_ID)
+            or user_input[CONF_CLIENT_SECRET]
+            != self._data[step_id].get(CONF_CLIENT_SECRET)
+        ):
+            api = _create_api(
+                self.hass, user_input[CONF_CLIENT_ID], user_input[CONF_CLIENT_SECRET]
+            )
+            if error := await _async_validate_access(
+                api, self.config_entry.data[CONF_PDL]
+            ):
+                errors["base"] = error
+        if user_input is not None and not errors:
             previous = self._data[step_id].get(CONF_SUBSCRIPTION)
             self._data[step_id].update(**user_input)
             new = user_input[CONF_SUBSCRIPTION]
@@ -530,7 +629,7 @@ class MyElectricalDataOptionsFlowHandler(_RulesFlowMixin, config_entries.Options
                     self._data[CONF_CONSUMPTION][ATTR_INTERVALS] = _default_intervals()
             return await self.async_step_pricing()
         return self.async_show_form(
-            step_id=step_id, data_schema=schema, last_step=False
+            step_id=step_id, data_schema=schema, errors=errors, last_step=False
         )
 
     async def async_step_pricing(
@@ -548,11 +647,7 @@ class MyElectricalDataOptionsFlowHandler(_RulesFlowMixin, config_entries.Options
 
         tempo_defaults = None
         if subscription == ATTR_TEMPO:
-            api = Enedis(
-                token=auth[CONF_TOKEN],
-                session=async_create_clientsession(self.hass),
-                timeout=30,
-            )
+            api = _create_api(self.hass, auth[CONF_CLIENT_ID], auth[CONF_CLIENT_SECRET])
             tempo_defaults = await _async_tempo_defaults(api)
         return self.async_show_form(
             step_id="pricing",
@@ -615,14 +710,17 @@ class MyElectricalDataOptionsFlowHandler(_RulesFlowMixin, config_entries.Options
             ATTR_TEMPO,
         )
         if forces_detail and not consumption.get(ATTR_INTERVALS):
-            api = Enedis(
-                token=self._data[CONF_AUTH][CONF_TOKEN],
-                session=async_create_clientsession(self.hass),
-                timeout=30,
-            )
-            consumption[ATTR_INTERVALS] = await _async_intervals_defaults(
-                api, self.config_entry.data[CONF_PDL]
-            )
+            auth = self._data[CONF_AUTH]
+            if auth.get(CONF_CLIENT_ID) and auth.get(CONF_CLIENT_SECRET):
+                api = _create_api(
+                    self.hass, auth[CONF_CLIENT_ID], auth[CONF_CLIENT_SECRET]
+                )
+                consumption[ATTR_INTERVALS] = await _async_intervals_defaults(
+                    api, self.config_entry.data[CONF_PDL]
+                )
+            else:
+                # Entry migrated from the token-based API, not re-authenticated.
+                consumption[ATTR_INTERVALS] = _default_intervals()
         auto_offpeak: dict[Any, Any] = {}
         if forces_detail:
             auto_offpeak[
