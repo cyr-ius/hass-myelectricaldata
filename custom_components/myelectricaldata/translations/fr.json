@@ -26,7 +26,11 @@
           "s_red": "ROUGE : Tarif heures pleines",
           "o_blue": "BLEU : Tarif heures creuses",
           "o_white": "BLANC : Tarif heures creuses",
-          "o_red": "ROUGE : Tarif heures creuses"
+          "o_red": "ROUGE : Tarif heures creuses",
+          "subscription": "Abonnement mensuel (€)"
+        },
+        "data_description": {
+          "subscription": "Laissez vide pour reprendre l'abonnement de l'offre sélectionnée pour ce PDL sur MyElectricalData, ou saisissez 0 pour l'exclure des coûts. Il est réparti sur les jours de chaque mois."
         }
       },
       "production_pricing": {
@@ -38,9 +42,8 @@
       },
       "intervals": {
         "title": "Plages heures creuses",
-        "description": "Ajustez les plages d'heures creuses extraites de la courbe de charge. Elles sont lues sur votre contrat (22h00 à 06h00 si indisponible). Enedis pouvant les modifier au cours de l'année, activez le mode automatique pour les maintenir à jour. Les modifications manuelles sont écrasées tant qu'il est activé. Laissez la sélection vide pour continuer.",
+        "description": "Définissez les plages d'heures creuses extraites de la courbe de charge (22h00 à 06h00 par défaut). Elles sont conservées telles quelles : une notification vous prévient si les heures connues par MyElectricalData diffèrent. Laissez la sélection vide pour continuer.",
         "data": {
-          "auto_offpeak": "Mettre à jour automatiquement les heures creuses depuis le contrat",
           "intervals": "Plages horaires"
         }
       },
@@ -60,6 +63,21 @@
         "data": {
           "client_id": "Client ID",
           "client_secret": "Client secret"
+        }
+      },
+      "pricing_source": {
+        "title": "Tarifs de consommation",
+        "description": "Une offre est sélectionnée pour ce PDL sur MyElectricalData : {offer}. Utilisez ses tarifs et son abonnement mensuel, qui suivent les évolutions de prix de MyElectricalData, ou saisissez vos propres tarifs pour les remplacer.",
+        "menu_options": {
+          "offer_pricing": "Utiliser les tarifs de mon offre MyElectricalData",
+          "pricing": "Saisir mes propres tarifs"
+        }
+      },
+      "offpeak_source": {
+        "title": "Heures creuses",
+        "description": "MyElectricalData connaît ces heures creuses pour ce PDL (contrat Enedis, sinon votre compte MyElectricalData) : {hours}. Suivez-les, y compris leurs changements futurs, ou définissez vos propres plages.",
+        "data": {
+          "offpeak_source": "Heures creuses"
         }
       }
     },
@@ -105,7 +123,11 @@
           "s_red": "ROUGE : Tarif heures pleines",
           "o_blue": "BLEU : Tarif heures creuses",
           "o_white": "BLANC : Tarif heures creuses",
-          "o_red": "ROUGE : Tarif heures creuses"
+          "o_red": "ROUGE : Tarif heures creuses",
+          "subscription": "Abonnement mensuel (€)"
+        },
+        "data_description": {
+          "subscription": "Laissez vide pour reprendre l'abonnement de l'offre sélectionnée pour ce PDL sur MyElectricalData, ou saisissez 0 pour l'exclure des coûts. Il est réparti sur les jours de chaque mois."
         }
       },
       "production": {
@@ -129,7 +151,6 @@
           "o_red": "ROUGE: Tarif heures creuses",
           "price": "Tarif heures pleines ou standard",
           "offpeak": "Tarif heures creuses",
-          "auto_offpeak": "Mettre à jour automatiquement les heures creuses depuis le contrat",
           "intervals": "Plages horaires"
         }
       },
@@ -142,6 +163,21 @@
           "rule_start_time": "Heure de début",
           "rule_end_time": "Heure de fin",
           "rule_delete": "Effacer cette plage horaire"
+        }
+      },
+      "pricing_source": {
+        "title": "Tarifs de consommation",
+        "description": "Une offre est sélectionnée pour ce PDL sur MyElectricalData : {offer}. Utilisez ses tarifs et son abonnement mensuel, qui suivent les évolutions de prix de MyElectricalData, ou saisissez vos propres tarifs pour les remplacer.",
+        "menu_options": {
+          "offer_pricing": "Utiliser les tarifs de mon offre MyElectricalData",
+          "pricing": "Saisir mes propres tarifs"
+        }
+      },
+      "offpeak_source": {
+        "title": "Heures creuses",
+        "description": "MyElectricalData connaît ces heures creuses pour ce PDL (contrat Enedis, sinon votre compte MyElectricalData) : {hours}. Configuration actuelle : {current}. Suivez-les, y compris leurs changements futurs, ou définissez vos propres plages.",
+        "data": {
+          "offpeak_source": "Heures creuses"
         }
       }
     },
@@ -185,6 +221,12 @@
         "consumption_load_curve": "Courbe de charge de consommation",
         "daily_production": "Production quotidienne",
         "production_load_curve": "Courbe de charge de production"
+      }
+    },
+    "offpeak_source": {
+      "options": {
+        "auto": "Utiliser les heures creuses de MyElectricalData (mises à jour automatiquement)",
+        "manual": "Définir mes propres plages"
       }
     }
   },

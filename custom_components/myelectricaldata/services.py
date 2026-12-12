@@ -116,9 +116,8 @@ async def async_services(hass: HomeAssistant):
             prices = read_prices(options, mode, service, intervals, tempo)
 
         # Get sensor items for this mode/service
-        items = build_sensor_items(
-            hass, mode, pdl, service, intervals, has_price=bool(prices)
-        )
+        # Always priced: by the given/stored tariff, or by the offer (None).
+        items = build_sensor_items(hass, mode, pdl, service, intervals, has_price=True)
 
         api = EnedisByPDL(
             pdl=pdl,

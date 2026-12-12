@@ -42,9 +42,11 @@ from sqlalchemy import ColumnElement, delete
 
 from .const import (
     CONF_CONSUMPTION,
+    CONF_OFFER_PRICES,
     CONF_PRODUCTION,
     CONF_RULE_END_TIME,
     CONF_RULE_START_TIME,
+    CONF_SUBSCRIPTION_PRICE,
     DEFAULT_CC_PRICE,
     DEFAULT_CONSUMPTION_TEMPO,
     DEFAULT_PC_PRICE,
@@ -169,14 +171,22 @@ def build_sensor_items(
     return items
 
 
+def uses_offer_prices(options: Mapping[str, Any]) -> bool:
+    """Return True when consumption follows the MyElectricalData offer prices."""
+    return bool(options.get(CONF_CONSUMPTION, {}).get(CONF_OFFER_PRICES))
+
+
 def read_prices(
     options: Mapping[str, Any],
     mode: str,
     service: str,
     intervals: list[Any],
     tempo: bool,
-) -> dict[str, Any]:
+) -> dict[str, Any] | None:
     """Return the tariff(s) configured via the config/options flow, by bucket.
+
+    None when consumption is priced with the offer selected on MyElectricalData:
+    myelectricaldatapy then applies the offer's prices and subscription.
 
     Mirrors build_sensor_items' bucket cardinality: a single price for daily
     services or detail services without offpeak intervals, a standard/offpeak
@@ -187,6 +197,9 @@ def read_prices(
         prices = options.get(CONF_PRODUCTION, {}).get(ATTR_PRICES, {})
         return prices or {ATTR_STANDARD: {ATTR_PRICE: DEFAULT_PC_PRICE}}
 
+    if uses_offer_prices(options):
+        return None
+
     prices = options.get(CONF_CONSUMPTION, {}).get(ATTR_PRICES, {})
     if tempo:
         return prices or DEFAULT_CONSUMPTION_TEMPO[ATTR_PRICES]
@@ -194,9 +207,14 @@ def read_prices(
     is_detail = service in (DETAIL_CONSUM, DETAIL_PROD)
     has_offpeak = is_detail and bool(intervals)
     standard = prices.get(ATTR_STANDARD, {ATTR_PRICE: DEFAULT_CC_PRICE})
+    result: dict[str, Any] = {ATTR_STANDARD: standard}
     if has_offpeak and ATTR_OFFPEAK in prices:
-        return {ATTR_STANDARD: standard, ATTR_OFFPEAK: prices[ATTR_OFFPEAK]}
-    return {ATTR_STANDARD: standard}
+        result[ATTR_OFFPEAK] = prices[ATTR_OFFPEAK]
+    # Without it, myelectricaldatapy takes the monthly subscription of the
+    # offer selected on MyElectricalData (0 counts none).
+    if prices.get(CONF_SUBSCRIPTION_PRICE) is not None:
+        result[CONF_SUBSCRIPTION_PRICE] = prices[CONF_SUBSCRIPTION_PRICE]
+    return result
 
 
 async def async_import_sensor_statistics(

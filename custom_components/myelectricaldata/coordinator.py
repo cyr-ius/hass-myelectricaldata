@@ -34,7 +34,7 @@ from myelectricaldatapy import (
     Subscription,
     ThrottlingError,
 )
-from myelectricaldatapy.const import ATTR_HPHC, ATTR_INTERVALS, ATTR_TEMPO
+from myelectricaldatapy.const import ATTR_HPHC, ATTR_INTERVALS, ATTR_PRICES, ATTR_TEMPO
 
 from .const import (
     CONF_AUTH,
@@ -51,6 +51,7 @@ from .const import (
     DOMAIN,
     ISSUE_OFFPEAK_MISMATCH,
     ISSUE_OFFPEAK_UPDATED,
+    OFFER_TYPES,
 )
 from .helpers import (
     async_clear_short_term_statistics,
@@ -65,6 +66,7 @@ from .helpers import (
     next_date,
     parse_offpeak_hours,
     read_prices,
+    uses_offer_prices,
 )
 
 SCAN_INTERVAL = timedelta(hours=3)
@@ -204,6 +206,41 @@ class EnedisDataUpdateCoordinator(DataUpdateCoordinator):
             )
         )
         self.config_entry.async_on_unload(self._cancel_throttle_retry)
+
+    def prices(self, mode: str) -> dict[str, Any]:
+        """Return the prices applied to ``mode`` (stored tariff or offer)."""
+        options = self.config_entry.options
+        if mode == CONF_CONSUMPTION and uses_offer_prices(options):
+            prices = self.api.consum_prices
+            return prices.model_dump(exclude_none=True) if prices else {}
+        return options.get(mode, {}).get(ATTR_PRICES, {})
+
+    def _check_offer_prices(self) -> None:
+        """Warn when the offer cannot price the consumption.
+
+        Without a selected offer no cost is computed; an offer of another type
+        than the subscription leaves some buckets (offpeak, Tempo colours)
+        unpriced.
+        """
+        if not uses_offer_prices(self.config_entry.options):
+            return
+        subscription = self.config_entry.options[CONF_AUTH][CONF_SUBSCRIPTION]
+        offer = self.api.offer
+        if offer is None:
+            _LOGGER.warning(
+                "No offer selected for PDL %s on MyElectricalData: consumption "
+                "costs are not computed. Select one, or enter your own prices",
+                self.pdl,
+            )
+        elif offer.offer_type != OFFER_TYPES[subscription]:
+            _LOGGER.warning(
+                "The offer selected for PDL %s on MyElectricalData (%s, %s) does "
+                "not match the %s subscription: costs may be incomplete",
+                self.pdl,
+                offer.name,
+                offer.offer_type,
+                subscription,
+            )
 
     def _configured_statistic_ids(self) -> set[str]:
         """Return every statistic_id that could exist for the current config.
@@ -489,8 +526,9 @@ class EnedisDataUpdateCoordinator(DataUpdateCoordinator):
                 intervals,
                 tempo=self.api.has_tempo_subscription and mode == CONF_CONSUMPTION,
             )
+            # Always priced: by the stored tariff, or by the offer (prices=None).
             mode_items = build_sensor_items(
-                self.hass, mode, self.pdl, service, intervals, has_price=bool(prices)
+                self.hass, mode, self.pdl, service, intervals, has_price=True
             )
             if not self._migrated_legacy_stats:
                 await async_migrate_legacy_statistics(self.hass, mode_items)
@@ -547,6 +585,7 @@ class EnedisDataUpdateCoordinator(DataUpdateCoordinator):
                 await self._async_handle_activation_error(requested)
         else:
             self._async_sync_offpeak_intervals()
+            self._check_offer_prices()
 
         # Import statistics directly onto their own sensor entity
         last_stats = await self.config_entry.async_create_task(
