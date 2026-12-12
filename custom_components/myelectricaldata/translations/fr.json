@@ -4,10 +4,11 @@
     "step": {
       "user": {
         "title": "Enregistre ton compte MyElectricalData",
-        "description": "Récupérer un jeton d'accès sur https://www.myelectricaldata.fr/",
+        "description": "Créez vos identifiants client sur la page « Mon compte » de {url} (le secret n'est affiché qu'une fois et peut y être régénéré).",
         "data": {
           "pdl": "PDL",
-          "token": "Jeton",
+          "client_id": "Client ID",
+          "client_secret": "Client secret",
           "ecowatt": "Active le sensor Ecowatt",
           "abonnement": "Abonnement",
           "production": "Activer la collecte de la production d'énergie",
@@ -52,14 +53,25 @@
           "rule_end_time": "Heure de fin",
           "rule_delete": "Effacer cette plage horaire"
         }
+      },
+      "reauth_confirm": {
+        "title": "Réauthentification MyElectricalData",
+        "description": "MyElectricalData utilise désormais des identifiants client OAuth 2.0. Saisissez le client ID et le secret de la page « Mon compte » de {url} pour le PDL {pdl}.",
+        "data": {
+          "client_id": "Client ID",
+          "client_secret": "Client secret"
+        }
       }
     },
     "error": {
       "cannot_connect": "Impossible de se connecter",
-      "unknown": "Erreur imprévue"
+      "unknown": "Erreur imprévue",
+      "invalid_auth": "Identifiants client invalides",
+      "invalid_pdl": "Ce PDL n'est pas enregistré ou est désactivé sur votre compte MyElectricalData"
     },
     "abort": {
-      "already_configured": "Service déjà configuré"
+      "already_configured": "Service déjà configuré",
+      "reauth_successful": "Réauthentification réussie"
     }
   },
   "options": {
@@ -76,7 +88,8 @@
       "authentication": {
         "title": "Authentification",
         "data": {
-          "token": "Jeton",
+          "client_id": "Client ID",
+          "client_secret": "Client secret",
           "ecowatt": "Activer le sensor Ecowatt",
           "abonnement": "Abonnement"
         }
@@ -135,7 +148,10 @@
     "error": {
       "syntax_error": "Erreur de syntax",
       "time_error": "L'heure de début est plus grande que l'heure de fin",
-      "interval_time_error": "Les minutes ne sont pas des multiples de 30min"
+      "interval_time_error": "Les minutes ne sont pas des multiples de 30min",
+      "cannot_connect": "Impossible de se connecter",
+      "invalid_auth": "Identifiants client invalides",
+      "invalid_pdl": "Ce PDL n'est pas enregistré ou est désactivé sur votre compte MyElectricalData"
     }
   },
   "selector": {

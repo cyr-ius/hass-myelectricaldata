@@ -6,7 +6,7 @@
 
 This a _custom component_ for [Home Assistant](https://www.home-assistant.io/).
 
-With Enedis, get data from [MyElectricalData](https://myelectricaldata.fr)
+With Enedis, get data from [MyElectricalData](https://www.v2.myelectricaldata.fr)
 
 There is currently support for the following device types within Home Assistant:
 
@@ -38,6 +38,27 @@ The preferred way to setup the platform is by enabling the discovery component.
 Add your equipment via the Integration menu
 
 [![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=myelectricaldata)
+
+### Credentials
+
+The integration uses the MyElectricalData v2 API, which authenticates with
+OAuth 2.0 client credentials. Create them on the "Mon compte" page of
+[MyElectricalData](https://www.v2.myelectricaldata.fr): you get a **Client ID**
+and a **Client secret** (the secret is shown once and can be regenerated
+there). Your PDL must be registered and active on that account.
+
+### Upgrading from 2.x
+
+Version 3.0.0 is a breaking change: the personal token used by 2.x no longer
+works and cannot be converted.
+
+1. Create your client credentials as described above.
+2. Update the integration and restart Home Assistant.
+3. Home Assistant shows a **Re-authentication required** notification for each
+   MyElectricalData entry. Open it and enter the Client ID and Client secret.
+
+Your settings, tariffs, off-peak ranges and statistics are kept. Until you
+re-authenticate, the entry stays unavailable and no data is collected.
 
 ### Within the Options menu:
 

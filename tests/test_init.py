@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, patch
 
-from homeassistant.const import CONF_TOKEN
+from homeassistant.const import CONF_CLIENT_ID, CONF_CLIENT_SECRET, CONF_TOKEN
 from myelectricaldatapy import (
     ATTR_HPHC,
     ATTR_INTERVALS,
@@ -86,7 +86,7 @@ async def test_migrate_entry_v1_infers_subscription_from_tempo_flag(hass):
         version=1,
         data={"pdl": "12345678901234"},
         options={
-            CONF_AUTH: {CONF_TOKEN: "t", ATTR_TEMPO: True},
+            CONF_AUTH: {CONF_CLIENT_ID: "i", CONF_CLIENT_SECRET: "s", ATTR_TEMPO: True},
             CONF_CONSUMPTION: {},
         },
     )
@@ -103,7 +103,7 @@ async def test_migrate_entry_v1_infers_hphc_from_intervals(hass):
         version=1,
         data={"pdl": "12345678901234"},
         options={
-            CONF_AUTH: {CONF_TOKEN: "t"},
+            CONF_AUTH: {CONF_CLIENT_ID: "i", CONF_CLIENT_SECRET: "s"},
             CONF_CONSUMPTION: {ATTR_INTERVALS: {"1": {}}},
         },
     )
@@ -121,7 +121,8 @@ async def test_migrate_entry_v3_moves_tariffs_under_consumption(hass):
         data={"pdl": "12345678901234"},
         options={
             CONF_AUTH: {
-                CONF_TOKEN: "t",
+                CONF_CLIENT_ID: "i",
+                CONF_CLIENT_SECRET: "s",
                 CONF_SUBSCRIPTION: ATTR_HPHC,
                 ATTR_PRICE: 0.18,
                 CONF_OFF_PRICE: 0.14,
@@ -132,9 +133,29 @@ async def test_migrate_entry_v3_moves_tariffs_under_consumption(hass):
     entry.add_to_hass(hass)
 
     assert await async_migrate_entry(hass, entry) is True
-    assert entry.version == 4
+    assert entry.version == 5
     prices = entry.options[CONF_CONSUMPTION][ATTR_PRICES]
     assert prices[ATTR_STANDARD][ATTR_PRICE] == 0.18
     assert prices["offpeak"][ATTR_PRICE] == 0.14
     # HP/HC can only be billed from the load curve.
     assert entry.options[CONF_CONSUMPTION][CONF_SERVICE] == DETAIL_CONSUM
+
+
+async def test_migrate_entry_v4_drops_legacy_token(hass):
+    """The v1 API token cannot be converted to OAuth credentials: dropped."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=4,
+        data={"pdl": "12345678901234"},
+        options={
+            CONF_AUTH: {CONF_TOKEN: "legacy", CONF_SUBSCRIPTION: ATTR_HPHC},
+            CONF_CONSUMPTION: {},
+        },
+    )
+    entry.add_to_hass(hass)
+
+    assert await async_migrate_entry(hass, entry) is True
+    assert entry.version == 5
+    assert CONF_TOKEN not in entry.options[CONF_AUTH]
+    assert CONF_CLIENT_ID not in entry.options[CONF_AUTH]
+    assert entry.options[CONF_AUTH][CONF_SUBSCRIPTION] == ATTR_HPHC

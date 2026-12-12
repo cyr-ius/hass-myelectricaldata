@@ -4,10 +4,11 @@
     "step": {
       "user": {
         "title": "Register Enedis gateway account",
-        "description": "To start the collection, it is necessary to make the settings via the options.",
+        "description": "Create your client credentials on the \"Mon compte\" page of {url} (the secret is shown once and can be regenerated there).",
         "data": {
           "pdl": "pdl",
-          "token": "token",
+          "client_id": "Client ID",
+          "client_secret": "Client secret",
           "ecowatt": "Enable Ecowatt sensor",
           "abonnement": "Subscriber",
           "production": "Enable daily production sensor",
@@ -52,14 +53,25 @@
           "rule_end_time": "End time",
           "rule_delete": "Delete this range"
         }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate MyElectricalData",
+        "description": "MyElectricalData now uses OAuth 2.0 client credentials. Enter the client ID and secret from the \"Mon compte\" page of {url} for the PDL {pdl}.",
+        "data": {
+          "client_id": "Client ID",
+          "client_secret": "Client secret"
+        }
       }
     },
     "error": {
       "cannot_connect": "[%key:common::config_flow::error::cannot_connect%]",
-      "unknown": "[%key:common::config_flow::error::unknown%]"
+      "unknown": "[%key:common::config_flow::error::unknown%]",
+      "invalid_auth": "Invalid client credentials",
+      "invalid_pdl": "This PDL is not registered or is disabled on your MyElectricalData account"
     },
     "abort": {
-      "already_configured": "[%key:common::config_flow::abort::already_configured_service%]"
+      "already_configured": "[%key:common::config_flow::abort::already_configured_service%]",
+      "reauth_successful": "Re-authentication was successful"
     }
   },
   "options": {
@@ -76,7 +88,8 @@
       "authentication": {
         "title": "Authentication",
         "data": {
-          "token": "Token",
+          "client_id": "Client ID",
+          "client_secret": "Client secret",
           "ecowatt": "Enable Ecowatt sensor",
           "abonnement": "Subscriber"
         }
@@ -133,7 +146,10 @@
     "error": {
       "syntax_error": "Syntax Error",
       "time_error": "Start time is greater than end time",
-      "interval_time_error": "Minutes are not multiples of 30min"
+      "interval_time_error": "Minutes are not multiples of 30min",
+      "cannot_connect": "Failed to connect",
+      "invalid_auth": "Invalid client credentials",
+      "invalid_pdl": "This PDL is not registered or is disabled on your MyElectricalData account"
     }
   },
   "selector": {

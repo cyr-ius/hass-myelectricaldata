@@ -5,7 +5,7 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from homeassistant.const import CONF_TOKEN
+from homeassistant.const import CONF_CLIENT_ID, CONF_CLIENT_SECRET
 from homeassistant.data_entry_flow import FlowResultType
 from myelectricaldatapy import (
     ATTR_HPHC,
@@ -14,6 +14,7 @@ from myelectricaldatapy import (
     ATTR_TEMPO,
     DAILY_CONSUM,
     DETAIL_CONSUM,
+    AuthenticationError,
     EnedisException,
 )
 
@@ -67,9 +68,79 @@ def mock_enedis():
         yield instance
 
 
+USER_INPUT = {
+    CONF_ECOWATT: False,
+    CONF_PRODUCTION: False,
+    CONF_CONSUMPTION: False,
+    CONF_SUBSCRIPTION: ATTR_STANDARD,
+}
+
+
 # ---------------------------------------------------------------------------
 # User step
 # ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("side_effect", "has_access", "error"),
+    [
+        (AuthenticationError("invalid_client"), True, "invalid_auth"),
+        (None, False, "invalid_pdl"),
+    ],
+)
+async def test_user_step_validation_errors(
+    hass, pdl, mock_enedis, side_effect, has_access, error
+):
+    """Rejected credentials and unknown PDL surface their own error."""
+    mock_enedis.async_has_access = AsyncMock(
+        side_effect=side_effect, return_value=has_access
+    )
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "user"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            CONF_PDL: pdl,
+            CONF_CLIENT_ID: "an-id",
+            CONF_CLIENT_SECRET: "a-secret",
+            **USER_INPUT,
+        },
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": error}
+
+
+# ---------------------------------------------------------------------------
+# Reauth
+# ---------------------------------------------------------------------------
+
+
+async def test_reauth_updates_credentials(hass, config_entry, mock_enedis):
+    """The reauth flow stores the new credentials and keeps other options."""
+    config_entry.add_to_hass(hass)
+    result = await config_entry.start_reauth_flow(hass)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reauth_confirm"
+
+    mock_enedis.async_has_access = AsyncMock(
+        side_effect=[AuthenticationError("invalid_client"), True]
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_CLIENT_ID: "new-id", CONF_CLIENT_SECRET: "bad"}
+    )
+    assert result["errors"] == {"base": "invalid_auth"}
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_CLIENT_ID: "new-id", CONF_CLIENT_SECRET: "good"}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reauth_successful"
+    auth = config_entry.options[CONF_AUTH]
+    assert auth[CONF_CLIENT_ID] == "new-id"
+    assert auth[CONF_CLIENT_SECRET] == "good"
+    assert auth[CONF_SUBSCRIPTION] == ATTR_STANDARD
+    assert config_entry.options[CONF_CONSUMPTION]
 
 
 async def test_user_step_shows_form_initially(hass):
@@ -90,7 +161,8 @@ async def test_user_step_creates_entry(hass, pdl):
         result["flow_id"],
         {
             CONF_PDL: pdl,
-            CONF_TOKEN: "a-token",
+            CONF_CLIENT_ID: "an-id",
+            CONF_CLIENT_SECRET: "a-secret",
             CONF_ECOWATT: False,
             CONF_PRODUCTION: True,
             CONF_CONSUMPTION: True,
@@ -110,7 +182,8 @@ async def test_user_step_creates_entry(hass, pdl):
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"] == {CONF_PDL: pdl}
-    assert result["options"][CONF_AUTH][CONF_TOKEN] == "a-token"
+    assert result["options"][CONF_AUTH][CONF_CLIENT_ID] == "an-id"
+    assert result["options"][CONF_AUTH][CONF_CLIENT_SECRET] == "a-secret"
     assert result["options"][CONF_PRODUCTION][CONF_SERVICE] == "daily_production"
     assert result["options"][CONF_CONSUMPTION][CONF_SERVICE] == "daily_consumption"
 
@@ -127,7 +200,8 @@ async def test_user_step_connection_error_shows_form_with_error(hass, pdl, mock_
         result["flow_id"],
         {
             CONF_PDL: pdl,
-            CONF_TOKEN: "a-token",
+            CONF_CLIENT_ID: "an-id",
+            CONF_CLIENT_SECRET: "a-secret",
             CONF_ECOWATT: False,
             CONF_PRODUCTION: False,
             CONF_CONSUMPTION: False,
@@ -148,7 +222,8 @@ async def test_user_step_aborts_on_duplicate_pdl(hass, pdl, config_entry):
         result["flow_id"],
         {
             CONF_PDL: pdl,
-            CONF_TOKEN: "a-token",
+            CONF_CLIENT_ID: "an-id",
+            CONF_CLIENT_SECRET: "a-secret",
             CONF_ECOWATT: False,
             CONF_PRODUCTION: False,
             CONF_CONSUMPTION: False,
@@ -168,7 +243,8 @@ async def test_user_step_tempo_subscription_goes_through_intervals(hass, pdl):
         result["flow_id"],
         {
             CONF_PDL: pdl,
-            CONF_TOKEN: "a-token",
+            CONF_CLIENT_ID: "an-id",
+            CONF_CLIENT_SECRET: "a-secret",
             CONF_ECOWATT: False,
             CONF_PRODUCTION: False,
             CONF_CONSUMPTION: True,
@@ -205,7 +281,8 @@ async def test_user_step_intervals_can_disable_auto_offpeak(hass, pdl):
         result["flow_id"],
         {
             CONF_PDL: pdl,
-            CONF_TOKEN: "a-token",
+            CONF_CLIENT_ID: "an-id",
+            CONF_CLIENT_SECRET: "a-secret",
             CONF_ECOWATT: False,
             CONF_PRODUCTION: False,
             CONF_CONSUMPTION: True,
@@ -299,7 +376,12 @@ async def test_options_flow_authentication_then_pricing_returns_to_menu(
 
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {CONF_TOKEN: "new-token", CONF_ECOWATT: True, CONF_SUBSCRIPTION: ATTR_STANDARD},
+        {
+            CONF_CLIENT_ID: "new-id",
+            CONF_CLIENT_SECRET: "new-secret",
+            CONF_ECOWATT: True,
+            CONF_SUBSCRIPTION: ATTR_STANDARD,
+        },
     )
     assert result["step_id"] == "pricing"
 
@@ -307,6 +389,31 @@ async def test_options_flow_authentication_then_pricing_returns_to_menu(
         result["flow_id"], {ATTR_STANDARD: 0.2}
     )
     assert result["type"] is FlowResultType.MENU
+
+
+async def test_options_flow_authentication_validates_new_credentials(
+    hass, config_entry, mock_enedis
+):
+    """Changed credentials are checked before moving on."""
+    config_entry.add_to_hass(hass)
+    mock_enedis.async_has_access = AsyncMock(
+        side_effect=AuthenticationError("invalid_client")
+    )
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": CONF_AUTH}
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_CLIENT_ID: "new-id",
+            CONF_CLIENT_SECRET: "bad",
+            CONF_ECOWATT: False,
+            CONF_SUBSCRIPTION: ATTR_STANDARD,
+        },
+    )
+    assert result["step_id"] == CONF_AUTH
+    assert result["errors"] == {"base": "invalid_auth"}
 
 
 async def test_options_flow_save_creates_entry(hass, config_entry):

@@ -4,7 +4,7 @@ import logging
 
 import homeassistant.helpers.config_validation as cv
 import voluptuous as vol
-from homeassistant.const import CONF_TOKEN
+from homeassistant.const import CONF_CLIENT_ID, CONF_CLIENT_SECRET
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
@@ -81,6 +81,12 @@ async def async_services(hass: HomeAssistant):
         service: EnergyCollect = call.data[CONF_SERVICE]
         options = entry.options
         pdl = entry.data[CONF_PDL]
+        auth = options.get(CONF_AUTH, {})
+        if not auth.get(CONF_CLIENT_ID) or not auth.get(CONF_CLIENT_SECRET):
+            raise ServiceValidationError(
+                "MyElectricalData client credentials are missing, "
+                "re-authenticate the integration first"
+            )
         start_date = call.data[CONF_START_DATE]
         end_date = call.data[CONF_END_DATE]
         mode = (
@@ -116,7 +122,8 @@ async def async_services(hass: HomeAssistant):
 
         api = EnedisByPDL(
             pdl=pdl,
-            token=options[CONF_AUTH][CONF_TOKEN],
+            client_id=auth[CONF_CLIENT_ID],
+            client_secret=auth[CONF_CLIENT_SECRET],
             subscription=options[CONF_AUTH][CONF_SUBSCRIPTION],
             session=async_create_clientsession(hass),
             timeout=30,
