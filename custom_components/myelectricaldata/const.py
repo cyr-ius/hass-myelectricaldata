@@ -11,12 +11,16 @@ from myelectricaldatapy.const import (
 )
 
 CLEAR_SERVICE = "clear_data"
+COMPARE_OFFERS_SERVICE = "compare_offers"
 CONF_AUTH = "authentication"
 CONF_AUTO_OFFPEAK = "auto_offpeak"
 CONF_CONSUMPTION = "consumption"
 CONF_ECOWATT = "ecowatt"
 CONF_END_DATE = "end_date"
 CONF_ENTRY = "entry"
+CONF_LIMIT = "limit"
+CONF_OFFER_TYPES = "offer_types"
+CONF_PROVIDER = "provider"
 CONF_PDL = "pdl"
 CONF_PRODUCTION = "production"
 CONF_RULE_DELETE = "rule_delete"
@@ -54,6 +58,7 @@ PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
 PRODUCTION_DAILY = "daily_production"
 PRODUCTION_DETAIL = "production_load_curve"
 REBUILD_SERVICE = "rebuild_data"
+SELF_CONSUMPTION_SERVICE = "self_consumption"
 SAVE = "save"
 URL = "https://www.v2.myelectricaldata.fr"
 # Offer type of the MyElectricalData catalogue matching each subscription.

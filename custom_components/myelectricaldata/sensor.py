@@ -456,19 +456,33 @@ class LastApiCallSensor(MyElectricalEntity, SensorEntity):  # pyright: ignore[re
         return last_refresh
 
     def _build_extra_state_attributes(self) -> dict:
-        """Return extra state."""
-        access = self.coordinator.api.access
-        return (
-            {
+        """Return extra state.
+
+        The daily quotas come from the account usage statistics (reset at
+        00:00 UTC); the v2 gateway no longer fills them in the access check.
+        """
+        api = self.coordinator.api
+        attributes: dict[str, Any] = {}
+        if (stats := api.usage_stats) is not None:
+            attributes = {
+                "Call number": stats.cached_requests,
+                "Quota": stats.cached_limit,
+                "Quota remaining": stats.cached_remaining,
+                "Quota reached": stats.cached_remaining == 0,
+                "No-cache call number": stats.no_cache_requests,
+                "No-cache quota": stats.no_cache_limit,
+                "Quota date": stats.date,
+            }
+        elif (access := api.access) is not None:
+            attributes = {
                 "Call number": access.call_number,
                 "Banned": access.ban,
                 "Quota": access.quota_limit,
                 "Quota reached": access.quota_reached,
-                "Last access": self.coordinator.api.last_access,
             }
-            if access is not None
-            else {}
-        )
+        if attributes or api.access is not None:
+            attributes["Last access"] = api.last_access
+        return attributes
 
     @callback
     @override

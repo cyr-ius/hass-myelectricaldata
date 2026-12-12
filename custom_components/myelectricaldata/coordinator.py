@@ -1,9 +1,8 @@
 """Data Update Coordinator."""
 
 import logging
-from datetime import UTC, date, timedelta
+from datetime import date, timedelta
 from datetime import datetime as dt
-from email.utils import parsedate_to_datetime
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -71,6 +70,11 @@ from .helpers import (
 
 SCAN_INTERVAL = timedelta(hours=3)
 
+# Transient failures (HTTP 5xx, network errors, short throttling) are retried
+# by myelectricaldatapy itself, never waiting more than MAX_WAIT seconds.
+MAX_RETRIES = 2
+MAX_WAIT = 30.0
+
 # Enedis rejects any daily request starting before the meter (re)activation
 # with this message (ADAM-ERR0123).
 ACTIVATION_ERROR = "last activation date"
@@ -92,36 +96,6 @@ def _parse_activation_date(value: str | None) -> date | None:
     except ValueError:
         _LOGGER.debug("Could not parse activation date: %s", value)
         return None
-
-
-def _parse_next_access_time(value: str | int | None) -> dt | None:
-    """Parse the raw ``next_access_time`` carried by a ThrottlingError.
-
-    The v2 gateway gives an ISO 8601 ``retry_at`` (``2026-12-12T15:00:00Z``)
-    in its JSON body, or the ``Retry-After`` header of an HTTP 429 (a number
-    of seconds or an HTTP date). The legacy gateway formatted it as
-    ``2026-Sep-05 16:00:00+0000 UTC``.
-    """
-    if value is None or value == "":
-        return None
-    raw = str(value).strip()
-    if raw.isdigit():
-        return dt_util.utcnow() + timedelta(seconds=int(raw))
-    if (parsed := dt_util.parse_datetime(raw)) is not None:
-        return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
-    try:
-        return parsedate_to_datetime(raw)
-    except TypeError, ValueError:
-        pass
-    raw = raw.removesuffix(" UTC").strip()
-    for fmt in ("%Y-%b-%d %H:%M:%S%z", "%Y-%b-%d %H:%M:%S"):
-        try:
-            parsed = dt.strptime(raw, fmt)
-        except ValueError:
-            continue
-        return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
-    _LOGGER.debug("Could not parse nextAccessTime: %s", value)
-    return None
 
 
 class EnedisDataUpdateCoordinator(DataUpdateCoordinator):
@@ -178,6 +152,8 @@ class EnedisDataUpdateCoordinator(DataUpdateCoordinator):
                 session=async_create_clientsession(self.hass),
                 timeout=30,
                 timezone=dt_util.get_default_time_zone(),
+                max_retries=MAX_RETRIES,
+                max_wait=MAX_WAIT,
             )
             self.api.set_ecowatt_subscription(
                 self.config_entry.options[CONF_AUTH][CONF_ECOWATT]
@@ -573,9 +549,8 @@ class EnedisDataUpdateCoordinator(DataUpdateCoordinator):
                 f"MyElectricalData rejected the client credentials: {error}"
             ) from error
         except ThrottlingError as error:
-            next_access = _parse_next_access_time(error.next_access_time)
             _LOGGER.warning("Gateway throttled: %s", error)
-            if next_access is not None:
+            if (next_access := error.retry_at) is not None:
                 self._schedule_throttle_retry(next_access)
         except LimitReached as error:
             _LOGGER.error("Limit reached: %s", error)
