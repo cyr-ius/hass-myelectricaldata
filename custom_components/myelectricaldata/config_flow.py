@@ -30,6 +30,7 @@ from myelectricaldatapy import (
     AuthenticationError,
     Enedis,
     EnedisException,
+    EnergyOffer,
     Prices,
     StandardPrice,
     TempoPrice,
@@ -57,6 +58,7 @@ from .const import (
     CONF_AUTH,
     CONF_AUTO_OFFPEAK,
     CONF_CONSUMPTION,
+    CONF_OFFER_PRICES,
     CONF_PDL,
     CONF_PRODUCTION,
     CONF_RULE_DELETE,
@@ -73,6 +75,7 @@ from .const import (
     DEFAULT_HP_PRICE,
     DEFAULT_PC_PRICE,
     DOMAIN,
+    OFFER_TYPES,
     SAVE,
     URL,
 )
@@ -131,33 +134,41 @@ async def _async_validate_access(api: Enedis, pdl: str) -> str | None:
     return None
 
 
-# Offer type of the MyElectricalData catalogue matching each subscription.
-OFFER_TYPES = {ATTR_STANDARD: "BASE", ATTR_HPHC: "HC_HP", ATTR_TEMPO: "TEMPO"}
-
-
-async def _async_price_defaults(
+async def _async_offer_prices(
     api: Enedis, pdl: str, subscription: str
-) -> dict[str, Any] | None:
-    """Return the kWh prices to suggest for ``subscription``.
+) -> tuple[EnergyOffer | None, dict[str, Any] | None]:
+    """Return the usable selected offer and the kWh prices to suggest.
 
-    Taken from the offer selected for the PDL on MyElectricalData when its type
-    matches the subscription, else (Tempo only) from the current EDF Tempo
-    offer of the catalogue. None lets the form fall back to static defaults.
-    The monthly subscription is left out: when none is stored,
-    myelectricaldatapy follows the selected offer on its own.
+    The offer is the one selected for the PDL on MyElectricalData, kept only
+    when its type matches ``subscription`` and it maps onto prices: it can
+    then price the consumption on its own (see CONF_OFFER_PRICES).
+
+    The suggested prices are the offer's, else (Tempo only) the ones of the
+    current EDF Tempo offer of the catalogue; None lets the form fall back to
+    static defaults. The monthly subscription is left out: when none is
+    stored, myelectricaldatapy follows the selected offer on its own.
     """
+    offer: EnergyOffer | None = None
     prices = None
     try:
-        offer = await api.async_get_selected_offer(pdl)
-        if offer is not None and offer.offer_type == OFFER_TYPES[subscription]:
-            prices = offer.to_prices()
+        selected = await api.async_get_selected_offer(pdl)
+        if selected is not None and selected.offer_type == OFFER_TYPES[subscription]:
+            prices = selected.to_prices()
+            offer = selected if prices is not None else None
         if prices is None and subscription == ATTR_TEMPO:
             prices = await api.async_get_tempo_prices()
     except EnedisException as error:
         _LOGGER.debug("Offer prices unavailable: %s", error)
     if prices is None or (subscription != ATTR_STANDARD and prices.offpeak is None):
-        return None
-    return prices.model_dump(exclude_none=True, exclude={CONF_SUBSCRIPTION_PRICE})
+        return None, None
+    return offer, prices.model_dump(
+        exclude_none=True, exclude={CONF_SUBSCRIPTION_PRICE}
+    )
+
+
+def _offer_label(offer: EnergyOffer) -> str:
+    """Return the offer name shown in the pricing source menu."""
+    return f"{offer.name} ({offer.offer_type})" if offer.name else offer.offer_type
 
 
 def _default_intervals() -> dict[str, dict[str, str]]:
@@ -188,7 +199,7 @@ def _subscription_pricing_schema(
 ) -> vol.Schema:
     """Return the tariff fields relevant to the given subscription type.
 
-    Stored prices come first, then ``defaults`` (see _async_price_defaults),
+    Stored prices come first, then ``defaults`` (see _async_offer_prices),
     then the static defaults. The monthly subscription is optional: left
     empty, the one of the offer selected on MyElectricalData applies.
     """
@@ -358,6 +369,8 @@ class MyElectricalFlowHandler(
         self._prices: dict[str, Any] = {}
         self._production_price: float = DEFAULT_PC_PRICE
         self._price_defaults: dict[str, Any] | None = None
+        self._offer: EnergyOffer | None = None
+        self._use_offer = False
         self._intervals: dict[str, dict[str, str]] = {}
         self._auto_offpeak = True
 
@@ -379,7 +392,7 @@ class MyElectricalFlowHandler(
                 errors["base"] = error
             else:
                 self._data = user_input
-                self._price_defaults = await _async_price_defaults(
+                self._offer, self._price_defaults = await _async_offer_prices(
                     api, user_input[CONF_PDL], user_input[CONF_SUBSCRIPTION]
                 )
                 if user_input[CONF_CONSUMPTION] and user_input[CONF_SUBSCRIPTION] in (
@@ -389,7 +402,7 @@ class MyElectricalFlowHandler(
                     self._intervals = await _async_intervals_defaults(
                         api, user_input[CONF_PDL]
                     )
-                return await self.async_step_pricing()
+                return await self.async_step_pricing_source()
 
         return self.async_show_form(
             step_id="user",
@@ -460,11 +473,8 @@ class MyElectricalFlowHandler(
         )
         if user_input is not None:
             self._prices = _extract_subscription_prices(subscription, user_input)
-            if has_intervals_step:
-                return await self.async_step_intervals()
-            if self._data[CONF_PRODUCTION]:
-                return await self.async_step_production_pricing()
-            return self._async_create_entry()
+            self._use_offer = False
+            return await self._async_after_pricing()
 
         return self.async_show_form(
             step_id="pricing",
@@ -473,6 +483,41 @@ class MyElectricalFlowHandler(
             ),
             last_step=not has_intervals_step and not self._data[CONF_PRODUCTION],
         )
+
+    async def async_step_pricing_source(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Offer to price the consumption with the MyElectricalData offer.
+
+        Only when an offer matching the subscription is selected for the PDL;
+        otherwise the prices are entered by hand.
+        """
+        if not self._data[CONF_CONSUMPTION] or self._offer is None:
+            return await self.async_step_pricing()
+        return self.async_show_menu(
+            step_id="pricing_source",
+            menu_options=["offer_pricing", "pricing"],
+            description_placeholders={"offer": _offer_label(self._offer)},
+        )
+
+    async def async_step_offer_pricing(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Price the consumption with the offer selected on MyElectricalData."""
+        self._prices = {}
+        self._use_offer = True
+        return await self._async_after_pricing()
+
+    async def _async_after_pricing(self) -> ConfigFlowResult:
+        """Move on once the consumption pricing is chosen."""
+        if self._data[CONF_CONSUMPTION] and self._data[CONF_SUBSCRIPTION] in (
+            ATTR_HPHC,
+            ATTR_TEMPO,
+        ):
+            return await self.async_step_intervals()
+        if self._data[CONF_PRODUCTION]:
+            return await self.async_step_production_pricing()
+        return self._async_create_entry()
 
     async def async_step_intervals(
         self, user_input: dict[str, Any] | None = None
@@ -556,10 +601,11 @@ class MyElectricalFlowHandler(
             }
 
         if self._data[CONF_CONSUMPTION]:
-            consumption: dict[str, Any] = {
-                CONF_SERVICE: DAILY_CONSUM,
-                ATTR_PRICES: self._prices,
-            }
+            consumption: dict[str, Any] = {CONF_SERVICE: DAILY_CONSUM}
+            if self._use_offer:
+                consumption[CONF_OFFER_PRICES] = True
+            else:
+                consumption[ATTR_PRICES] = self._prices
             if self._intervals:
                 consumption[ATTR_INTERVALS] = self._intervals
                 consumption[CONF_AUTO_OFFPEAK] = self._auto_offpeak
@@ -585,6 +631,7 @@ class MyElectricalDataOptionsFlowHandler(_RulesFlowMixin, config_entries.Options
             CONF_CONSUMPTION: _consumption.copy(),
         }
         self._conf_rule_id: str | None = None
+        self._price_defaults: dict[str, Any] | None = None
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -649,7 +696,7 @@ class MyElectricalDataOptionsFlowHandler(_RulesFlowMixin, config_entries.Options
                     self._data[CONF_CONSUMPTION].pop(CONF_AUTO_OFFPEAK, None)
                 else:
                     self._data[CONF_CONSUMPTION][ATTR_INTERVALS] = _default_intervals()
-            return await self.async_step_pricing()
+            return await self.async_step_pricing_source()
         return self.async_show_form(
             step_id=step_id, data_schema=schema, errors=errors, last_step=False
         )
@@ -665,19 +712,43 @@ class MyElectricalDataOptionsFlowHandler(_RulesFlowMixin, config_entries.Options
             consumption[ATTR_PRICES] = _extract_subscription_prices(
                 subscription, user_input
             )
+            consumption.pop(CONF_OFFER_PRICES, None)
             return await self.async_step_init()
 
-        api = _create_api(self.hass, auth[CONF_CLIENT_ID], auth[CONF_CLIENT_SECRET])
-        defaults = await _async_price_defaults(
-            api, self.config_entry.data[CONF_PDL], subscription
-        )
         return self.async_show_form(
             step_id="pricing",
             data_schema=_subscription_pricing_schema(
-                subscription, consumption, defaults
+                subscription, consumption, self._price_defaults
             ),
             last_step=False,
         )
+
+    async def async_step_pricing_source(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Offer to price the consumption with the MyElectricalData offer."""
+        auth = self._data[CONF_AUTH]
+        api = _create_api(self.hass, auth[CONF_CLIENT_ID], auth[CONF_CLIENT_SECRET])
+        offer, self._price_defaults = await _async_offer_prices(
+            api, self.config_entry.data[CONF_PDL], auth[CONF_SUBSCRIPTION]
+        )
+        if not self._data[CONF_CONSUMPTION] or offer is None:
+            return await self.async_step_pricing()
+        return self.async_show_menu(
+            step_id="pricing_source",
+            menu_options=["offer_pricing", "pricing"],
+            description_placeholders={"offer": _offer_label(offer)},
+        )
+
+    async def async_step_offer_pricing(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Price the consumption with the offer selected on MyElectricalData.
+
+        Prices entered before are kept for a later switch back, but ignored.
+        """
+        self._data[CONF_CONSUMPTION][CONF_OFFER_PRICES] = True
+        return await self.async_step_init()
 
     async def async_step_production(
         self, user_input: dict[str, Any] | None = None

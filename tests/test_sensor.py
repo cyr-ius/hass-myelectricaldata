@@ -3,21 +3,33 @@
 from __future__ import annotations
 
 from datetime import datetime as dt
+from functools import partial
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 from homeassistant.util import dt as dt_util
-from myelectricaldatapy import ATTR_PRICE, ATTR_PRICES, ATTR_STANDARD, Subscription
+from myelectricaldatapy import (
+    ATTR_PRICE,
+    ATTR_PRICES,
+    ATTR_STANDARD,
+    Prices,
+    StandardPrice,
+    Subscription,
+)
 
 from custom_components.myelectricaldata.const import (
     CONF_AUTH,
     CONF_CONSUMPTION,
+    CONF_OFFER_PRICES,
     CONF_PRODUCTION,
     CONF_SERVICE,
     CONF_SUBSCRIPTION,
     CONF_SUMMARY,
     DEFAULT_CONSUMPTION_TEMPO,
+)
+from custom_components.myelectricaldata.coordinator import (
+    EnedisDataUpdateCoordinator,
 )
 from custom_components.myelectricaldata.sensor import (
     DAY_VALUES,
@@ -74,13 +86,15 @@ def _fake_api(**overrides):
 
 
 def _fake_coordinator(*, api=None, data=None, options=None):
-    return SimpleNamespace(
+    coordinator = SimpleNamespace(
         pdl="12345",
         data=data or {},
         api=api or _fake_api(),
         config_entry=SimpleNamespace(options=options or CONSUMPTION_OPTIONS),
         last_update_success=True,
     )
+    coordinator.prices = partial(EnedisDataUpdateCoordinator.prices, coordinator)
+    return coordinator
 
 
 # ---------------------------------------------------------------------------
@@ -135,6 +149,35 @@ def test_price_sensor_mirrors_configured_tariff():
     coordinator = _fake_coordinator()
     sensor = PriceSensor(coordinator, description)
     assert sensor._attr_native_value == 0.174
+
+
+def test_price_sensor_follows_offer_prices():
+    """In offer mode the sensor shows the offer prices and follows their changes."""
+    description = DESCRIPTIONS["consumption_standard_price"]
+    options = {
+        **CONSUMPTION_OPTIONS,
+        CONF_CONSUMPTION: {CONF_SERVICE: "daily_consumption", CONF_OFFER_PRICES: True},
+    }
+    api = _fake_api(consum_prices=Prices(standard=StandardPrice(price=0.1952)))
+    coordinator = _fake_coordinator(api=api, options=options)
+    sensor = PriceSensor(coordinator, description)
+    assert sensor._attr_native_value == 0.1952
+
+    api.consum_prices = Prices(standard=StandardPrice(price=0.2016))
+    with patch.object(sensor, "async_write_ha_state"):
+        sensor._handle_coordinator_update()
+    assert sensor._attr_native_value == 0.2016
+
+
+def test_price_sensor_offer_mode_without_offer_is_unknown():
+    """No offer loaded: the price is unknown instead of raising."""
+    description = DESCRIPTIONS["consumption_standard_price"]
+    options = {
+        **CONSUMPTION_OPTIONS,
+        CONF_CONSUMPTION: {CONF_SERVICE: "daily_consumption", CONF_OFFER_PRICES: True},
+    }
+    coordinator = _fake_coordinator(api=_fake_api(consum_prices=None), options=options)
+    assert PriceSensor(coordinator, description)._attr_native_value is None
 
 
 def test_production_price_sensor_reads_production_tariff():

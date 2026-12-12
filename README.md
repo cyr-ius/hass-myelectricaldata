@@ -32,10 +32,11 @@ Add custom repositories
 
 - Possibility to add a specific price on a time slot
 
-- Tariffs suggested from the offer selected for your PDL on MyElectricalData,
-  and the monthly subscription included in the consumption costs: leave the
-  "Monthly subscription" field empty to follow the selected offer, or enter 0
-  to leave it out
+- Consumption priced with the offer selected for your PDL on MyElectricalData:
+  its prices and monthly subscription follow MyElectricalData price changes.
+  You can also enter your own prices to override them; the "Monthly
+  subscription" field then stays optional (empty follows the selected offer,
+  0 leaves it out)
 
 ## Configuration
 

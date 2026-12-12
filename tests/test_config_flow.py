@@ -551,7 +551,13 @@ async def test_pricing_defaults_from_selected_offer(hass, pdl, mock_enedis):
         )
     )
     result = await _start_hphc_flow(hass, pdl)
+    assert result["type"] is FlowResultType.MENU
+    assert result["step_id"] == "pricing_source"
+    assert result["description_placeholders"] == {"offer": "HC_HP"}
 
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "pricing"}
+    )
     assert result["step_id"] == "pricing"
     assert _schema_default(result, ATTR_STANDARD) == 0.2146
     assert _schema_default(result, ATTR_OFFPEAK) == 0.1696
@@ -601,3 +607,107 @@ async def test_pricing_stores_monthly_subscription(
     prices = result["options"][CONF_CONSUMPTION][ATTR_PRICES]
     assert prices[ATTR_STANDARD] == {ATTR_PRICE: 0.2}
     assert prices.get("subscription") == stored
+
+
+HCHP_OFFER = EnergyOffer(
+    id="o1",
+    name="Tarif Bleu",
+    offer_type="HC_HP",
+    hp_price=0.2146,
+    hc_price=0.1696,
+    subscription_price=15.65,
+)
+
+
+async def test_offer_pricing_creates_entry_without_prices(hass, pdl, mock_enedis):
+    """Choosing the offer stores the offer mode and no prices."""
+    mock_enedis.async_get_selected_offer = AsyncMock(return_value=HCHP_OFFER)
+    result = await _start_hphc_flow(hass, pdl)
+    assert result["description_placeholders"] == {"offer": "Tarif Bleu (HC_HP)"}
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "offer_pricing"}
+    )
+    assert result["step_id"] == "intervals"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_AUTO_OFFPEAK: True}
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    consumption = result["options"][CONF_CONSUMPTION]
+    assert consumption["offer_prices"] is True
+    assert ATTR_PRICES not in consumption
+
+
+async def test_no_menu_without_consumption(hass, pdl, mock_enedis):
+    """Without consumption there is nothing to price with the offer."""
+    mock_enedis.async_get_selected_offer = AsyncMock(return_value=HCHP_OFFER)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "user"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            CONF_PDL: pdl,
+            CONF_CLIENT_ID: "an-id",
+            CONF_CLIENT_SECRET: "a-secret",
+            **USER_INPUT,
+        },
+    )
+    assert result["step_id"] == "pricing"
+
+
+async def _options_to_pricing_source(hass, config_entry):
+    config_entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": CONF_AUTH}
+    )
+    return await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_CLIENT_ID: "fake-id",
+            CONF_CLIENT_SECRET: "fake-secret",
+            CONF_ECOWATT: False,
+            CONF_SUBSCRIPTION: ATTR_STANDARD,
+        },
+    )
+
+
+async def test_options_switch_to_offer_then_back_to_own_prices(
+    hass, config_entry, mock_enedis
+):
+    """The options flow toggles between the offer and the user's prices."""
+    mock_enedis.async_get_selected_offer = AsyncMock(
+        return_value=EnergyOffer(id="o2", offer_type="BASE", base_price=0.1952)
+    )
+    result = await _options_to_pricing_source(hass, config_entry)
+    assert result["step_id"] == "pricing_source"
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "offer_pricing"}
+    )
+    assert result["step_id"] == "init"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "save"}
+    )
+    consumption = result["data"][CONF_CONSUMPTION]
+    assert consumption["offer_prices"] is True
+    # Previous prices kept for a later switch back.
+    assert consumption[ATTR_PRICES][ATTR_STANDARD] == {ATTR_PRICE: 0.174}
+
+    result = await _options_to_pricing_source(hass, config_entry)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "pricing"}
+    )
+    # The offer price is suggested only when nothing is stored.
+    assert _schema_default(result, ATTR_STANDARD) == 0.174
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {ATTR_STANDARD: 0.2}
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "save"}
+    )
+    consumption = result["data"][CONF_CONSUMPTION]
+    assert "offer_prices" not in consumption
+    assert consumption[ATTR_PRICES][ATTR_STANDARD] == {ATTR_PRICE: 0.2}

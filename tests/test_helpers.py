@@ -179,6 +179,19 @@ def test_read_prices_consumption_detail_with_intervals_keeps_offpeak():
     }
 
 
+def test_read_prices_consumption_offer_mode_returns_none():
+    """Offer mode stores no prices: the library applies the offer's."""
+    options = {
+        CONF_CONSUMPTION: {
+            "offer_prices": True,
+            ATTR_PRICES: {ATTR_STANDARD: {ATTR_PRICE: 0.2}},
+        }
+    }
+    assert read_prices(options, CONF_CONSUMPTION, DAILY_CONSUM, [], tempo=False) is None
+    # Production keeps its own tariff.
+    assert read_prices(options, CONF_PRODUCTION, DAILY_PROD, [], tempo=False)
+
+
 @pytest.mark.parametrize("subscription", [0, 15.65])
 def test_read_prices_consumption_keeps_monthly_subscription(subscription):
     """A stored monthly subscription (0 included) reaches the library."""

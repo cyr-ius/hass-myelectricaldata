@@ -18,7 +18,10 @@ from myelectricaldatapy import (
     DAILY_CONSUM,
     AuthenticationError,
     EnedisException,
+    EnergyOffer,
     LimitReached,
+    Prices,
+    StandardPrice,
     Subscription,
     ThrottlingError,
 )
@@ -547,3 +550,98 @@ async def test_contract_activation_date_bounds_start(recorder_mock, coordinator)
 
     for call in api.set_data_fetch.call_args_list:
         assert call.kwargs["start"].date() == activation
+
+
+# ---------------------------------------------------------------------------
+# Offer prices
+# ---------------------------------------------------------------------------
+
+
+def _use_offer_prices(hass, config_entry, subscription=ATTR_STANDARD):
+    hass.config_entries.async_update_entry(
+        config_entry,
+        options={
+            **config_entry.options,
+            CONF_AUTH: {
+                **config_entry.options[CONF_AUTH],
+                CONF_SUBSCRIPTION: subscription,
+            },
+            CONF_CONSUMPTION: {
+                **config_entry.options[CONF_CONSUMPTION],
+                "offer_prices": True,
+            },
+        },
+    )
+
+
+async def test_async_update_data_offer_mode_passes_no_prices(
+    recorder_mock, hass, coordinator, config_entry
+):
+    """In offer mode the library gets no consumption prices (it uses the offer)."""
+    _use_offer_prices(hass, config_entry)
+    api = _make_api_mock()
+    api.offer = EnergyOffer(id="o1", offer_type="BASE", base_price=0.19)
+    coordinator.api = api
+
+    data = await coordinator._async_update_data()
+
+    consumption_call = next(
+        call
+        for call in api.set_data_fetch.call_args_list
+        if call.kwargs["service"] == DAILY_CONSUM
+    )
+    assert consumption_call.kwargs["prices"] is None
+    # Cost sensors still exist.
+    assert any(key.endswith("_cost") for key in data)
+
+
+@pytest.mark.parametrize(
+    ("offer", "message"),
+    [
+        (None, "No offer selected"),
+        (EnergyOffer(id="o1", offer_type="HC_HP", name="Bleu"), "does not match"),
+    ],
+)
+async def test_offer_mode_warns_when_offer_cannot_price(
+    recorder_mock, hass, coordinator, config_entry, caplog, offer, message
+):
+    """A missing or mismatching offer is reported."""
+    _use_offer_prices(hass, config_entry)
+    api = _make_api_mock()
+    api.offer = offer
+    coordinator.api = api
+
+    await coordinator._async_update_data()
+
+    assert message in caplog.text
+
+
+async def test_offer_mode_matching_offer_does_not_warn(
+    recorder_mock, hass, coordinator, config_entry, caplog
+):
+    _use_offer_prices(hass, config_entry)
+    api = _make_api_mock()
+    api.offer = EnergyOffer(id="o1", offer_type="BASE", base_price=0.19)
+    coordinator.api = api
+
+    await coordinator._async_update_data()
+
+    assert "MyElectricalData" not in caplog.text
+
+
+async def test_prices_returns_offer_or_stored_tariff(
+    recorder_mock, hass, coordinator, config_entry
+):
+    """prices() exposes the tariff actually applied."""
+    api = _make_api_mock()
+    api.consum_prices = Prices(standard=StandardPrice(price=0.19), subscription=15.0)
+    coordinator.api = api
+    assert coordinator.prices(CONF_CONSUMPTION) == {ATTR_STANDARD: {ATTR_PRICE: 0.174}}
+
+    _use_offer_prices(hass, config_entry)
+    assert coordinator.prices(CONF_CONSUMPTION) == {
+        ATTR_STANDARD: {ATTR_PRICE: 0.19},
+        "subscription": 15.0,
+    }
+    api.consum_prices = None
+    assert coordinator.prices(CONF_CONSUMPTION) == {}

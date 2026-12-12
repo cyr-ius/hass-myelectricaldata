@@ -65,6 +65,14 @@
           "client_id": "Client ID",
           "client_secret": "Client secret"
         }
+      },
+      "pricing_source": {
+        "title": "Consumption prices",
+        "description": "An offer is selected for this PDL on MyElectricalData: {offer}. Use its prices and monthly subscription, which follow MyElectricalData price changes, or enter your own prices to override them.",
+        "menu_options": {
+          "offer_pricing": "Use the prices of my MyElectricalData offer",
+          "pricing": "Enter my own prices"
+        }
       }
     },
     "error": {
@@ -148,6 +156,14 @@
           "rule_start_time": "Start time",
           "rule_end_time": "End time",
           "rule_delete": "Delete this range"
+        }
+      },
+      "pricing_source": {
+        "title": "Consumption prices",
+        "description": "An offer is selected for this PDL on MyElectricalData: {offer}. Use its prices and monthly subscription, which follow MyElectricalData price changes, or enter your own prices to override them.",
+        "menu_options": {
+          "offer_pricing": "Use the prices of my MyElectricalData offer",
+          "pricing": "Enter my own prices"
         }
       }
     },

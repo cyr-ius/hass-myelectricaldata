@@ -1,7 +1,7 @@
 """Sensor for power energy."""
 
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Final, override
@@ -21,7 +21,6 @@ from myelectricaldatapy import Subscription
 from myelectricaldatapy.const import (
     ATTR_OFFPEAK,
     ATTR_PRICE,
-    ATTR_PRICES,
     ATTR_STANDARD,
     TEMPO_B,
     TEMPO_DAYS,
@@ -61,7 +60,7 @@ class MyElectricalSensorEntityDescription(SensorEntityDescription):
     ]
     subscriptions: Subscription | None = None
     requires_production: bool = False
-    value_fn: Callable[[Mapping[str, Any]], float] | None = None
+    value_fn: Callable[[EnedisDataUpdateCoordinator], float | None] | None = None
 
 
 SENSOR_TYPES: Final[tuple[MyElectricalSensorEntityDescription, ...]] = (
@@ -92,9 +91,9 @@ SENSOR_TYPES: Final[tuple[MyElectricalSensorEntityDescription, ...]] = (
         native_unit_of_measurement=EUR_PER_KWH,
         entity_category=EntityCategory.DIAGNOSTIC,
         cls=lambda coordinator, description: PriceSensor(coordinator, description),
-        value_fn=lambda options: options[CONF_CONSUMPTION][ATTR_PRICES][ATTR_STANDARD][
-            ATTR_PRICE
-        ],
+        value_fn=lambda coordinator: (
+            coordinator.prices(CONF_CONSUMPTION).get(ATTR_STANDARD, {}).get(ATTR_PRICE)
+        ),
         subscriptions=Subscription.STANDARD,
     ),
     MyElectricalSensorEntityDescription(
@@ -125,9 +124,9 @@ SENSOR_TYPES: Final[tuple[MyElectricalSensorEntityDescription, ...]] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         cls=lambda coordinator, description: PriceSensor(coordinator, description),
         requires_production=True,
-        value_fn=lambda options: options[CONF_PRODUCTION][ATTR_PRICES][ATTR_STANDARD][
-            ATTR_PRICE
-        ],
+        value_fn=lambda coordinator: (
+            coordinator.prices(CONF_PRODUCTION).get(ATTR_STANDARD, {}).get(ATTR_PRICE)
+        ),
     ),
     MyElectricalSensorEntityDescription(
         key="consumption_full",
@@ -156,9 +155,9 @@ SENSOR_TYPES: Final[tuple[MyElectricalSensorEntityDescription, ...]] = (
         native_unit_of_measurement=EUR_PER_KWH,
         entity_category=EntityCategory.DIAGNOSTIC,
         cls=lambda coordinator, description: PriceSensor(coordinator, description),
-        value_fn=lambda options: options[CONF_CONSUMPTION][ATTR_PRICES][ATTR_STANDARD][
-            ATTR_PRICE
-        ],
+        value_fn=lambda coordinator: (
+            coordinator.prices(CONF_CONSUMPTION).get(ATTR_STANDARD, {}).get(ATTR_PRICE)
+        ),
         subscriptions=Subscription.HPHC,
     ),
     MyElectricalSensorEntityDescription(
@@ -188,9 +187,9 @@ SENSOR_TYPES: Final[tuple[MyElectricalSensorEntityDescription, ...]] = (
         native_unit_of_measurement=EUR_PER_KWH,
         entity_category=EntityCategory.DIAGNOSTIC,
         cls=lambda coordinator, description: PriceSensor(coordinator, description),
-        value_fn=lambda options: options[CONF_CONSUMPTION][ATTR_PRICES][ATTR_OFFPEAK][
-            ATTR_PRICE
-        ],
+        value_fn=lambda coordinator: (
+            coordinator.prices(CONF_CONSUMPTION).get(ATTR_OFFPEAK, {}).get(ATTR_PRICE)
+        ),
         subscriptions=Subscription.HPHC,
     ),
     MyElectricalSensorEntityDescription(
@@ -201,9 +200,9 @@ SENSOR_TYPES: Final[tuple[MyElectricalSensorEntityDescription, ...]] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         cls=lambda coordinator, description: PriceSensor(coordinator, description),
         subscriptions=Subscription.TEMPO,
-        value_fn=lambda options: options[CONF_CONSUMPTION][ATTR_PRICES][ATTR_STANDARD][
-            TEMPO_B
-        ],
+        value_fn=lambda coordinator: (
+            coordinator.prices(CONF_CONSUMPTION).get(ATTR_STANDARD, {}).get(TEMPO_B)
+        ),
     ),
     MyElectricalSensorEntityDescription(
         key="consumption_white_price",
@@ -213,9 +212,9 @@ SENSOR_TYPES: Final[tuple[MyElectricalSensorEntityDescription, ...]] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         cls=lambda coordinator, description: PriceSensor(coordinator, description),
         subscriptions=Subscription.TEMPO,
-        value_fn=lambda options: options[CONF_CONSUMPTION][ATTR_PRICES][ATTR_STANDARD][
-            TEMPO_W
-        ],
+        value_fn=lambda coordinator: (
+            coordinator.prices(CONF_CONSUMPTION).get(ATTR_STANDARD, {}).get(TEMPO_W)
+        ),
     ),
     MyElectricalSensorEntityDescription(
         key="consumption_red_price",
@@ -225,9 +224,9 @@ SENSOR_TYPES: Final[tuple[MyElectricalSensorEntityDescription, ...]] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         cls=lambda coordinator, description: PriceSensor(coordinator, description),
         subscriptions=Subscription.TEMPO,
-        value_fn=lambda options: options[CONF_CONSUMPTION][ATTR_PRICES][ATTR_STANDARD][
-            TEMPO_R
-        ],
+        value_fn=lambda coordinator: (
+            coordinator.prices(CONF_CONSUMPTION).get(ATTR_STANDARD, {}).get(TEMPO_R)
+        ),
     ),
     MyElectricalSensorEntityDescription(
         key="consumption_offpeak_blue_price",
@@ -237,9 +236,9 @@ SENSOR_TYPES: Final[tuple[MyElectricalSensorEntityDescription, ...]] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         cls=lambda coordinator, description: PriceSensor(coordinator, description),
         subscriptions=Subscription.TEMPO,
-        value_fn=lambda options: options[CONF_CONSUMPTION][ATTR_PRICES][ATTR_OFFPEAK][
-            TEMPO_B
-        ],
+        value_fn=lambda coordinator: (
+            coordinator.prices(CONF_CONSUMPTION).get(ATTR_OFFPEAK, {}).get(TEMPO_B)
+        ),
     ),
     MyElectricalSensorEntityDescription(
         key="consumption_offpeak_white_price",
@@ -249,9 +248,9 @@ SENSOR_TYPES: Final[tuple[MyElectricalSensorEntityDescription, ...]] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         cls=lambda coordinator, description: PriceSensor(coordinator, description),
         subscriptions=Subscription.TEMPO,
-        value_fn=lambda options: options[CONF_CONSUMPTION][ATTR_PRICES][ATTR_OFFPEAK][
-            TEMPO_W
-        ],
+        value_fn=lambda coordinator: (
+            coordinator.prices(CONF_CONSUMPTION).get(ATTR_OFFPEAK, {}).get(TEMPO_W)
+        ),
     ),
     MyElectricalSensorEntityDescription(
         key="consumption_offpeak_red_price",
@@ -261,9 +260,9 @@ SENSOR_TYPES: Final[tuple[MyElectricalSensorEntityDescription, ...]] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         cls=lambda coordinator, description: PriceSensor(coordinator, description),
         subscriptions=Subscription.TEMPO,
-        value_fn=lambda options: options[CONF_CONSUMPTION][ATTR_PRICES][ATTR_OFFPEAK][
-            TEMPO_R
-        ],
+        value_fn=lambda coordinator: (
+            coordinator.prices(CONF_CONSUMPTION).get(ATTR_OFFPEAK, {}).get(TEMPO_R)
+        ),
     ),
     MyElectricalSensorEntityDescription(
         key="tempo",
@@ -386,7 +385,11 @@ class PowerSensor(MyElectricalEntity, SensorEntity):  # pyright: ignore[reportIn
 
 
 class PriceSensor(MyElectricalEntity, SensorEntity):  # pyright: ignore[reportIncompatibleVariableOverride]
-    """Read-only mirror of a tariff set via the config/options flow."""
+    """Read-only mirror of the applied tariff.
+
+    The one set via the config/options flow, or the prices of the offer
+    selected on MyElectricalData, which can change between two refreshes.
+    """
 
     entity_description: MyElectricalSensorEntityDescription  # pyright: ignore[reportIncompatibleVariableOverride]
 
@@ -397,10 +400,20 @@ class PriceSensor(MyElectricalEntity, SensorEntity):  # pyright: ignore[reportIn
     ) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, description)
-        if description.value_fn is not None:
-            self._attr_native_value = description.value_fn(
-                coordinator.config_entry.options
-            )
+        self._attr_native_value = self._fetch_state()
+
+    def _fetch_state(self) -> float | None:
+        """Return the price applied for this sensor."""
+        if self.entity_description.value_fn is None:
+            return None
+        return self.entity_description.value_fn(self.coordinator)
+
+    @callback
+    @override
+    def _handle_coordinator_update(self) -> None:
+        """Follow the offer prices."""
+        self._attr_native_value = self._fetch_state()
+        super()._handle_coordinator_update()
 
 
 class TempoSensor(MyElectricalEntity, SensorEntity):  # pyright: ignore[reportIncompatibleVariableOverride]

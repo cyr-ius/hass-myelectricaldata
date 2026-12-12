@@ -2,10 +2,12 @@
 
 from homeassistant.const import Platform
 from myelectricaldatapy.const import (
+    ATTR_HPHC,
     ATTR_INTERVALS,
     ATTR_OFFPEAK,
     ATTR_PRICES,
     ATTR_STANDARD,
+    ATTR_TEMPO,
 )
 
 CLEAR_SERVICE = "clear_data"
@@ -26,6 +28,9 @@ CONF_SERVICE = "service"
 CONF_START_DATE = "start_date"
 CONF_STATISTIC_ID = "statistic_id"
 CONF_OFF_PRICE = "off_price"
+# Consumption priced with the offer selected on MyElectricalData (no stored
+# prices: the library follows the offer, price changes included).
+CONF_OFFER_PRICES = "offer_prices"
 CONF_BLUE = "blue"
 CONF_GREEN = "green"
 CONF_NA = "na"
@@ -51,6 +56,8 @@ PRODUCTION_DETAIL = "production_load_curve"
 REBUILD_SERVICE = "rebuild_data"
 SAVE = "save"
 URL = "https://www.v2.myelectricaldata.fr"
+# Offer type of the MyElectricalData catalogue matching each subscription.
+OFFER_TYPES = {ATTR_STANDARD: "BASE", ATTR_HPHC: "HC_HP", ATTR_TEMPO: "TEMPO"}
 DEFAULT_CONSUMPTION_TEMPO = {
     ATTR_PRICES: {
         ATTR_STANDARD: {

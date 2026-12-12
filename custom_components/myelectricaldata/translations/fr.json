@@ -65,6 +65,14 @@
           "client_id": "Client ID",
           "client_secret": "Client secret"
         }
+      },
+      "pricing_source": {
+        "title": "Tarifs de consommation",
+        "description": "Une offre est sélectionnée pour ce PDL sur MyElectricalData : {offer}. Utilisez ses tarifs et son abonnement mensuel, qui suivent les évolutions de prix de MyElectricalData, ou saisissez vos propres tarifs pour les remplacer.",
+        "menu_options": {
+          "offer_pricing": "Utiliser les tarifs de mon offre MyElectricalData",
+          "pricing": "Saisir mes propres tarifs"
+        }
       }
     },
     "error": {
@@ -150,6 +158,14 @@
           "rule_start_time": "Heure de début",
           "rule_end_time": "Heure de fin",
           "rule_delete": "Effacer cette plage horaire"
+        }
+      },
+      "pricing_source": {
+        "title": "Tarifs de consommation",
+        "description": "Une offre est sélectionnée pour ce PDL sur MyElectricalData : {offer}. Utilisez ses tarifs et son abonnement mensuel, qui suivent les évolutions de prix de MyElectricalData, ou saisissez vos propres tarifs pour les remplacer.",
+        "menu_options": {
+          "offer_pricing": "Utiliser les tarifs de mon offre MyElectricalData",
+          "pricing": "Saisir mes propres tarifs"
         }
       }
     },
