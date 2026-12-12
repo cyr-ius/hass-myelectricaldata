@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Register Enedis gateway account",
-        "description": "Create your client credentials on the \"Mon compte\" page of https://www.v2.myelectricaldata.fr/ (the secret is shown once and can be regenerated there).",
+        "description": "Create your client credentials on the \"Mon compte\" page of {url} (the secret is shown once and can be regenerated there).",
         "data": {
           "pdl": "pdl",
           "client_id": "Client ID",
@@ -56,7 +56,7 @@
       },
       "reauth_confirm": {
         "title": "Re-authenticate MyElectricalData",
-        "description": "MyElectricalData now uses OAuth 2.0 client credentials. Enter the client ID and secret from the \"Mon compte\" page of https://www.v2.myelectricaldata.fr/ for the PDL {pdl}.",
+        "description": "MyElectricalData now uses OAuth 2.0 client credentials. Enter the client ID and secret from the \"Mon compte\" page of {url} for the PDL {pdl}.",
         "data": {
           "client_id": "Client ID",
           "client_secret": "Client secret"

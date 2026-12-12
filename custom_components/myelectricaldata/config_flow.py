@@ -73,6 +73,7 @@ from .const import (
     DEFAULT_PC_PRICE,
     DOMAIN,
     SAVE,
+    URL,
 )
 from .helpers import parse_offpeak_hours
 
@@ -373,6 +374,7 @@ class MyElectricalFlowHandler(
         return self.async_show_form(
             step_id="user",
             data_schema=self.add_suggested_values_to_schema(DATA_SCHEMA, user_input),
+            description_placeholders={"url": URL},
             errors=errors,
         )
 
@@ -423,7 +425,7 @@ class MyElectricalFlowHandler(
                     vol.Required(CONF_CLIENT_SECRET): SECRET_SELECTOR,
                 }
             ),
-            description_placeholders={"pdl": entry.data[CONF_PDL]},
+            description_placeholders={"pdl": entry.data[CONF_PDL], "url": URL},
             errors=errors,
         )
 

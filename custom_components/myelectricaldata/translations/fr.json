@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Enregistre ton compte MyElectricalData",
-        "description": "Créez vos identifiants client sur la page « Mon compte » de https://www.v2.myelectricaldata.fr/ (le secret n'est affiché qu'une fois et peut y être régénéré).",
+        "description": "Créez vos identifiants client sur la page « Mon compte » de {url} (le secret n'est affiché qu'une fois et peut y être régénéré).",
         "data": {
           "pdl": "PDL",
           "client_id": "Client ID",
@@ -56,7 +56,7 @@
       },
       "reauth_confirm": {
         "title": "Réauthentification MyElectricalData",
-        "description": "MyElectricalData utilise désormais des identifiants client OAuth 2.0. Saisissez le client ID et le secret de la page « Mon compte » de https://www.v2.myelectricaldata.fr/ pour le PDL {pdl}.",
+        "description": "MyElectricalData utilise désormais des identifiants client OAuth 2.0. Saisissez le client ID et le secret de la page « Mon compte » de {url} pour le PDL {pdl}.",
         "data": {
           "client_id": "Client ID",
           "client_secret": "Client secret"
