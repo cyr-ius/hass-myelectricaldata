@@ -132,9 +132,9 @@ compare_offers:
           mode: list
           translation_key: "offer_types"
           options:
-            - BASE
-            - HC_HP
-            - TEMPO
+            - base
+            - hc_hp
+            - tempo
     provider:
       name: Provider
       required: false

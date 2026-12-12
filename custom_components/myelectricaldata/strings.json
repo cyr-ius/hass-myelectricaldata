@@ -227,9 +227,9 @@
     },
     "offer_types": {
       "options": {
-        "BASE": "Base",
-        "HC_HP": "Peak / off-peak hours",
-        "TEMPO": "Tempo"
+        "base": "Base",
+        "hc_hp": "Peak / off-peak hours",
+        "tempo": "Tempo"
       }
     }
   },

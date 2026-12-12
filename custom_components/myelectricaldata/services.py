@@ -103,7 +103,7 @@ COMPARE_OFFERS_SCHEMA = vol.Schema(
         vol.Optional(CONF_START_DATE): cv.date,
         vol.Optional(CONF_END_DATE): cv.date,
         vol.Optional(CONF_OFFER_TYPES): vol.All(
-            cv.ensure_list, [vol.In(list(OFFER_TYPES.values()))]
+            cv.ensure_list, [vol.All(vol.Upper, vol.In(list(OFFER_TYPES.values())))]
         ),
         vol.Optional(CONF_PROVIDER): cv.string,
         vol.Optional(CONF_LIMIT, default=DEFAULT_OFFERS_LIMIT): vol.All(

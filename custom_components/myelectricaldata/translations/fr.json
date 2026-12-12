@@ -231,9 +231,9 @@
     },
     "offer_types": {
       "options": {
-        "BASE": "Base",
-        "HC_HP": "Heures pleines / heures creuses",
-        "TEMPO": "Tempo"
+        "base": "Base",
+        "hc_hp": "Heures pleines / heures creuses",
+        "tempo": "Tempo"
       }
     }
   },

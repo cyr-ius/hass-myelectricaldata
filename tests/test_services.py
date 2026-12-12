@@ -284,7 +284,7 @@ async def test_compare_offers_returns_cheapest_first(recorder_mock, hass, config
                 CONF_ENTRY: config_entry.entry_id,
                 CONF_START_DATE: "2025-01-01",
                 CONF_END_DATE: "2026-01-01",
-                CONF_OFFER_TYPES: ["BASE", "HC_HP"],
+                CONF_OFFER_TYPES: ["base", "HC_HP"],
                 CONF_LIMIT: 1,
             },
             blocking=True,

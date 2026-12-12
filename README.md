@@ -110,7 +110,7 @@ data:
   entry: <config entry id>
   start_date: "2025-12-01" # optional, one year before end_date by default
   end_date: "2026-12-01" # optional (excluded), today by default
-  offer_types: [BASE, HC_HP] # optional, all by default
+  offer_types: [base, hc_hp] # optional, all by default
   provider: EDF # optional
   limit: 5 # optional, 10 by default
 response_variable: offers
