@@ -76,9 +76,8 @@
       "offpeak_source": {
         "title": "Heures creuses",
         "description": "MyElectricalData connaît ces heures creuses pour ce PDL (contrat Enedis, sinon votre compte MyElectricalData) : {hours}. Suivez-les, y compris leurs changements futurs, ou définissez vos propres plages.",
-        "menu_options": {
-          "offpeak_auto": "Utiliser les heures creuses de MyElectricalData (mises à jour automatiquement)",
-          "intervals": "Définir mes propres plages"
+        "data": {
+          "offpeak_source": "Heures creuses"
         }
       }
     },
@@ -177,9 +176,8 @@
       "offpeak_source": {
         "title": "Heures creuses",
         "description": "MyElectricalData connaît ces heures creuses pour ce PDL (contrat Enedis, sinon votre compte MyElectricalData) : {hours}. Configuration actuelle : {current}. Suivez-les, y compris leurs changements futurs, ou définissez vos propres plages.",
-        "menu_options": {
-          "offpeak_auto": "Utiliser les heures creuses de MyElectricalData (mises à jour automatiquement)",
-          "offpeak_manual": "Définir mes propres plages"
+        "data": {
+          "offpeak_source": "Heures creuses"
         }
       }
     },
@@ -223,6 +221,12 @@
         "consumption_load_curve": "Courbe de charge de consommation",
         "daily_production": "Production quotidienne",
         "production_load_curve": "Courbe de charge de production"
+      }
+    },
+    "offpeak_source": {
+      "options": {
+        "auto": "Utiliser les heures creuses de MyElectricalData (mises à jour automatiquement)",
+        "manual": "Définir mes propres plages"
       }
     }
   },

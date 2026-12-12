@@ -76,9 +76,8 @@
       "offpeak_source": {
         "title": "Off-peak hours",
         "description": "MyElectricalData knows these off-peak hours for this PDL (from your Enedis contract, else from your MyElectricalData account): {hours}. Follow them, including future changes, or set your own ranges.",
-        "menu_options": {
-          "offpeak_auto": "Use the off-peak hours of MyElectricalData (updated automatically)",
-          "intervals": "Set my own off-peak ranges"
+        "data": {
+          "offpeak_source": "Off-peak hours"
         }
       }
     },
@@ -175,9 +174,8 @@
       "offpeak_source": {
         "title": "Off-peak hours",
         "description": "MyElectricalData knows these off-peak hours for this PDL (from your Enedis contract, else from your MyElectricalData account): {hours}. Currently configured: {current}. Follow them, including future changes, or set your own ranges.",
-        "menu_options": {
-          "offpeak_auto": "Use the off-peak hours of MyElectricalData (updated automatically)",
-          "offpeak_manual": "Set my own off-peak ranges"
+        "data": {
+          "offpeak_source": "Off-peak hours"
         }
       }
     },
@@ -221,6 +219,12 @@
         "consumption_load_curve": "Consumption Load Curve",
         "daily_production": "Daily Production",
         "production_load_curve": "Production Load Curve"
+      }
+    },
+    "offpeak_source": {
+      "options": {
+        "auto": "Use the off-peak hours of MyElectricalData (updated automatically)",
+        "manual": "Set my own off-peak ranges"
       }
     }
   },

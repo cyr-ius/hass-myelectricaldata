@@ -106,6 +106,26 @@ DATA_SCHEMA = vol.Schema(
     }
 )
 
+CONF_OFFPEAK_SOURCE = "offpeak_source"
+OFFPEAK_AUTO = "auto"
+OFFPEAK_MANUAL = "manual"
+
+
+def _offpeak_source_schema(default: str) -> vol.Schema:
+    """Return the off-peak hours choice, ``default`` preselected."""
+    return vol.Schema(
+        {
+            vol.Required(CONF_OFFPEAK_SOURCE, default=default): SelectSelector(
+                SelectSelectorConfig(
+                    options=[OFFPEAK_AUTO, OFFPEAK_MANUAL],
+                    mode=SelectSelectorMode.LIST,
+                    translation_key=CONF_OFFPEAK_SOURCE,
+                )
+            )
+        }
+    )
+
+
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -544,12 +564,17 @@ class MyElectricalFlowHandler(
         """
         if not self._contract_intervals:
             return await self.async_step_intervals()
-        return self.async_show_menu(
-            step_id="offpeak_source",
-            menu_options=["offpeak_auto", "intervals"],
+        if user_input is not None:
+            if user_input[CONF_OFFPEAK_SOURCE] == OFFPEAK_AUTO:
+                return await self.async_step_offpeak_auto()
+            return await self.async_step_intervals()
+        return self.async_show_form(
+            step_id=CONF_OFFPEAK_SOURCE,
+            data_schema=_offpeak_source_schema(OFFPEAK_AUTO),
             description_placeholders={
                 "hours": format_offpeak(self._contract_intervals)
             },
+            last_step=False,
         )
 
     async def async_step_offpeak_auto(
@@ -895,16 +920,29 @@ class MyElectricalDataOptionsFlowHandler(_RulesFlowMixin, config_entries.Options
     async def async_step_offpeak_source(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Offer to follow the offpeak hours known by MyElectricalData."""
+        """Offer to follow the offpeak hours known by MyElectricalData.
+
+        Preselected, unless the user already set own ranges (automatic mode
+        explicitly off).
+        """
         assert self._contract_intervals is not None
-        current = self._data[CONF_CONSUMPTION].get(ATTR_INTERVALS) or {}
-        return self.async_show_menu(
-            step_id="offpeak_source",
-            menu_options=["offpeak_auto", "offpeak_manual"],
+        consumption = self._data[CONF_CONSUMPTION]
+        if user_input is not None:
+            if user_input[CONF_OFFPEAK_SOURCE] == OFFPEAK_AUTO:
+                return await self.async_step_offpeak_auto()
+            return await self.async_step_offpeak_manual()
+        current = consumption.get(ATTR_INTERVALS) or {}
+        manual = consumption.get(CONF_AUTO_OFFPEAK) is False and current
+        return self.async_show_form(
+            step_id=CONF_OFFPEAK_SOURCE,
+            data_schema=_offpeak_source_schema(
+                OFFPEAK_MANUAL if manual else OFFPEAK_AUTO
+            ),
             description_placeholders={
                 "hours": format_offpeak(self._contract_intervals),
                 "current": format_offpeak(current) or "-",
             },
+            last_step=False,
         )
 
     async def async_step_offpeak_auto(
