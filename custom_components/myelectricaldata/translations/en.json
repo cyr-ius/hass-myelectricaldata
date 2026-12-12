@@ -26,7 +26,11 @@
           "s_red": "Price RED: full hour",
           "o_blue": "Price BLUE: off-peak hour",
           "o_white": "Price WHITE: off-peak hour",
-          "o_red": "Price RED: off-peak hour"
+          "o_red": "Price RED: off-peak hour",
+          "subscription": "Monthly subscription (EUR)"
+        },
+        "data_description": {
+          "subscription": "Leave empty to use the subscription of the offer selected for this PDL on MyElectricalData, or enter 0 to leave it out of the costs. It is spread over the days of each month."
         }
       },
       "production_pricing": {
@@ -105,7 +109,11 @@
           "s_red": "Price RED: full hour",
           "o_blue": "Price BLUE: off-peak hour",
           "o_white": "Price WHITE: off-peak hour",
-          "o_red": "Price RED: off-peak hour"
+          "o_red": "Price RED: off-peak hour",
+          "subscription": "Monthly subscription (EUR)"
+        },
+        "data_description": {
+          "subscription": "Leave empty to use the subscription of the offer selected for this PDL on MyElectricalData, or enter 0 to leave it out of the costs. It is spread over the days of each month."
         }
       },
       "production": {

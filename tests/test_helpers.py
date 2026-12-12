@@ -179,6 +179,21 @@ def test_read_prices_consumption_detail_with_intervals_keeps_offpeak():
     }
 
 
+@pytest.mark.parametrize("subscription", [0, 15.65])
+def test_read_prices_consumption_keeps_monthly_subscription(subscription):
+    """A stored monthly subscription (0 included) reaches the library."""
+    options = {
+        CONF_CONSUMPTION: {
+            ATTR_PRICES: {
+                ATTR_STANDARD: {ATTR_PRICE: 0.2},
+                "subscription": subscription,
+            }
+        }
+    }
+    prices = read_prices(options, CONF_CONSUMPTION, DAILY_CONSUM, [], tempo=False)
+    assert prices == {ATTR_STANDARD: {ATTR_PRICE: 0.2}, "subscription": subscription}
+
+
 def test_read_prices_consumption_detail_without_offpeak_price_is_single_bucket():
     """Without an offpeak price stored, only the standard bucket is returned."""
     options = {CONF_CONSUMPTION: {ATTR_PRICES: {ATTR_STANDARD: {ATTR_PRICE: 0.2}}}}

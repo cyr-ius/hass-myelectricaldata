@@ -66,6 +66,7 @@ from .const import (
     CONF_RULE_START_TIME,
     CONF_SERVICE,
     CONF_SUBSCRIPTION,
+    CONF_SUBSCRIPTION_PRICE,
     DEFAULT_CC_PRICE,
     DEFAULT_CONSUMPTION_TEMPO,
     DEFAULT_HC_PRICE,
@@ -130,19 +131,33 @@ async def _async_validate_access(api: Enedis, pdl: str) -> str | None:
     return None
 
 
-async def _async_tempo_defaults(api: Enedis) -> dict[str, Any]:
-    """Return the current Tempo colour prices, falling back to static defaults."""
+# Offer type of the MyElectricalData catalogue matching each subscription.
+OFFER_TYPES = {ATTR_STANDARD: "BASE", ATTR_HPHC: "HC_HP", ATTR_TEMPO: "TEMPO"}
+
+
+async def _async_price_defaults(
+    api: Enedis, pdl: str, subscription: str
+) -> dict[str, Any] | None:
+    """Return the kWh prices to suggest for ``subscription``.
+
+    Taken from the offer selected for the PDL on MyElectricalData when its type
+    matches the subscription, else (Tempo only) from the current EDF Tempo
+    offer of the catalogue. None lets the form fall back to static defaults.
+    The monthly subscription is left out: when none is stored,
+    myelectricaldatapy follows the selected offer on its own.
+    """
+    prices = None
     try:
-        prices = await api.async_get_tempo_prices()
+        offer = await api.async_get_selected_offer(pdl)
+        if offer is not None and offer.offer_type == OFFER_TYPES[subscription]:
+            prices = offer.to_prices()
+        if prices is None and subscription == ATTR_TEMPO:
+            prices = await api.async_get_tempo_prices()
     except EnedisException as error:
-        _LOGGER.debug("Tempo prices unavailable: %s", error)
-        prices = None
-    if prices is None or prices.offpeak is None:
-        return DEFAULT_CONSUMPTION_TEMPO[ATTR_PRICES]
-    return {
-        ATTR_STANDARD: prices.standard.model_dump(),
-        ATTR_OFFPEAK: prices.offpeak.model_dump(),
-    }
+        _LOGGER.debug("Offer prices unavailable: %s", error)
+    if prices is None or (subscription != ATTR_STANDARD and prices.offpeak is None):
+        return None
+    return prices.model_dump(exclude_none=True, exclude={CONF_SUBSCRIPTION_PRICE})
 
 
 def _default_intervals() -> dict[str, dict[str, str]]:
@@ -169,41 +184,44 @@ async def _async_intervals_defaults(api: Enedis, pdl: str) -> dict[str, dict[str
 def _subscription_pricing_schema(
     subscription: str,
     current: dict[str, Any],
-    tempo_defaults: dict[str, Any] | None = None,
+    defaults: dict[str, Any] | None = None,
 ) -> vol.Schema:
-    """Return the tariff fields relevant to the given subscription type."""
+    """Return the tariff fields relevant to the given subscription type.
+
+    Stored prices come first, then ``defaults`` (see _async_price_defaults),
+    then the static defaults. The monthly subscription is optional: left
+    empty, the one of the offer selected on MyElectricalData applies.
+    """
     prices = current.get(ATTR_PRICES, {})
-    standard = prices.get(ATTR_STANDARD, {})
-    offpeak = prices.get(ATTR_OFFPEAK, {})
-    if subscription == ATTR_HPHC:
-        return vol.Schema(
-            {
-                vol.Required(
-                    ATTR_STANDARD, default=standard.get(ATTR_PRICE, DEFAULT_HP_PRICE)
-                ): vol.Coerce(float),
-                vol.Required(
-                    ATTR_OFFPEAK,
-                    default=offpeak.get(ATTR_PRICE, DEFAULT_HC_PRICE),
-                ): vol.Coerce(float),
-            }
-        )
+    defaults = defaults or {}
+    schema: dict[Any, Any] = {}
     if subscription == ATTR_TEMPO:
-        defaults = tempo_defaults or DEFAULT_CONSUMPTION_TEMPO[ATTR_PRICES]
-        schema: dict[Any, Any] = {}
+        tempo = defaults or DEFAULT_CONSUMPTION_TEMPO[ATTR_PRICES]
         for note, prefix in ((ATTR_STANDARD, "s"), (ATTR_OFFPEAK, "o")):
             for color in (TEMPO_B, TEMPO_W, TEMPO_R):
-                default = prices.get(note, {}).get(color, defaults[note][color])
+                default = prices.get(note, {}).get(color, tempo[note][color])
                 schema[vol.Required(f"{prefix}_{color}", default=default)] = vol.Coerce(
                     float
                 )
-        return vol.Schema(schema)
-    return vol.Schema(
-        {
-            vol.Required(
-                ATTR_STANDARD, default=standard.get(ATTR_PRICE, DEFAULT_CC_PRICE)
-            ): vol.Coerce(float)
-        }
-    )
+    else:
+        notes = [(ATTR_STANDARD, DEFAULT_CC_PRICE)]
+        if subscription == ATTR_HPHC:
+            notes = [
+                (ATTR_STANDARD, DEFAULT_HP_PRICE),
+                (ATTR_OFFPEAK, DEFAULT_HC_PRICE),
+            ]
+        for note, fallback in notes:
+            default = prices.get(note, {}).get(
+                ATTR_PRICE, defaults.get(note, {}).get(ATTR_PRICE, fallback)
+            )
+            schema[vol.Required(note, default=default)] = vol.Coerce(float)
+    schema[
+        vol.Optional(
+            CONF_SUBSCRIPTION_PRICE,
+            description={"suggested_value": prices.get(CONF_SUBSCRIPTION_PRICE)},
+        )
+    ] = vol.All(vol.Coerce(float), vol.Range(min=0))
+    return vol.Schema(schema)
 
 
 def _extract_subscription_prices(
@@ -227,6 +245,7 @@ def _extract_subscription_prices(
         )
     else:
         prices = Prices(standard=StandardPrice(price=user_input[ATTR_STANDARD]))
+    prices.subscription = user_input.get(CONF_SUBSCRIPTION_PRICE)
     return prices.model_dump(exclude_none=True)
 
 
@@ -338,7 +357,7 @@ class MyElectricalFlowHandler(
         self._data: dict[str, Any] = {}
         self._prices: dict[str, Any] = {}
         self._production_price: float = DEFAULT_PC_PRICE
-        self._tempo_defaults: dict[str, Any] | None = None
+        self._price_defaults: dict[str, Any] | None = None
         self._intervals: dict[str, dict[str, str]] = {}
         self._auto_offpeak = True
 
@@ -360,8 +379,9 @@ class MyElectricalFlowHandler(
                 errors["base"] = error
             else:
                 self._data = user_input
-                if user_input[CONF_SUBSCRIPTION] == ATTR_TEMPO:
-                    self._tempo_defaults = await _async_tempo_defaults(api)
+                self._price_defaults = await _async_price_defaults(
+                    api, user_input[CONF_PDL], user_input[CONF_SUBSCRIPTION]
+                )
                 if user_input[CONF_CONSUMPTION] and user_input[CONF_SUBSCRIPTION] in (
                     ATTR_HPHC,
                     ATTR_TEMPO,
@@ -449,7 +469,7 @@ class MyElectricalFlowHandler(
         return self.async_show_form(
             step_id="pricing",
             data_schema=_subscription_pricing_schema(
-                subscription, {}, self._tempo_defaults
+                subscription, {}, self._price_defaults
             ),
             last_step=not has_intervals_step and not self._data[CONF_PRODUCTION],
         )
@@ -647,14 +667,14 @@ class MyElectricalDataOptionsFlowHandler(_RulesFlowMixin, config_entries.Options
             )
             return await self.async_step_init()
 
-        tempo_defaults = None
-        if subscription == ATTR_TEMPO:
-            api = _create_api(self.hass, auth[CONF_CLIENT_ID], auth[CONF_CLIENT_SECRET])
-            tempo_defaults = await _async_tempo_defaults(api)
+        api = _create_api(self.hass, auth[CONF_CLIENT_ID], auth[CONF_CLIENT_SECRET])
+        defaults = await _async_price_defaults(
+            api, self.config_entry.data[CONF_PDL], subscription
+        )
         return self.async_show_form(
             step_id="pricing",
             data_schema=_subscription_pricing_schema(
-                subscription, consumption, tempo_defaults
+                subscription, consumption, defaults
             ),
             last_step=False,
         )

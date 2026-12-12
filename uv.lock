@@ -1145,7 +1145,7 @@ lint = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "myelectricaldatapy", specifier = "==3.0.0" },
+    { name = "myelectricaldatapy", specifier = "==3.2.0" },
     { name = "prek" },
     { name = "pytest-asyncio" },
     { name = "pytest-homeassistant-custom-component" },
@@ -1568,16 +1568,16 @@ wheels = [
 
 [[package]]
 name = "myelectricaldatapy"
-version = "3.0.0"
+version = "3.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
     { name = "pandas" },
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b5/bc/a0291f34b33dfbfd0da584f6965d5325761ec518b503b61235d82eb6925c/myelectricaldatapy-3.0.0.tar.gz", hash = "sha256:017a750c6d7e8cc88cdd13c89d77426907702112a09e2408c819fdb86ea84b0a", size = 156951, upload-time = "2026-12-12T12:28:22.189Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/01/45/8f2a774b8d951c04385cdb0b3c5bc58d299c99471a90d5d1a2a0a46b652e/myelectricaldatapy-3.2.0.tar.gz", hash = "sha256:42a28fe0f161ccb0de27886df1a5735486d3a2b6a79ea36ecaf4832d5db4e197", size = 161652, upload-time = "2026-12-12T14:15:38.839Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c0/4e/4a36ac9a9317142fb9ce34720c34e290e351065a457fa1d44d2614005521/myelectricaldatapy-3.0.0-py3-none-any.whl", hash = "sha256:08c6f01b95d01611a1f07890093f6a6944a63d2c91230d7bc030086713a8bbb8", size = 43819, upload-time = "2026-12-12T12:28:20.895Z" },
+    { url = "https://files.pythonhosted.org/packages/5b/a9/7934a262b8daf184b08f986b41e6eca7f4ea881e1125789f9d20a3e79df9/myelectricaldatapy-3.2.0-py3-none-any.whl", hash = "sha256:3f2ee093e054da301175c42126ac47caac2a6f5d11199524972b38a0adcfa6b6", size = 46482, upload-time = "2026-12-12T14:15:37.355Z" },
 ]
 
 [[package]]

@@ -5,17 +5,22 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, patch
 
 import pytest
+import voluptuous as vol
 from homeassistant.const import CONF_CLIENT_ID, CONF_CLIENT_SECRET
 from homeassistant.data_entry_flow import FlowResultType
 from myelectricaldatapy import (
     ATTR_HPHC,
     ATTR_INTERVALS,
+    ATTR_OFFPEAK,
+    ATTR_PRICE,
+    ATTR_PRICES,
     ATTR_STANDARD,
     ATTR_TEMPO,
     DAILY_CONSUM,
     DETAIL_CONSUM,
     AuthenticationError,
     EnedisException,
+    EnergyOffer,
 )
 
 from custom_components.myelectricaldata.config_flow import default_settings
@@ -33,6 +38,7 @@ from custom_components.myelectricaldata.const import (
     CONF_SERVICE,
     CONF_SUBSCRIPTION,
     DEFAULT_CONSUMPTION_TEMPO,
+    DEFAULT_HP_PRICE,
     DOMAIN,
 )
 
@@ -63,6 +69,7 @@ def mock_enedis():
         instance = mock_cls.return_value
         instance.async_has_access = AsyncMock(return_value=True)
         instance.async_get_tempo_prices = AsyncMock(return_value=None)
+        instance.async_get_selected_offer = AsyncMock(return_value=None)
         instance.async_get_contract = AsyncMock(return_value=None)
         instance.offpeaks = []
         yield instance
@@ -493,3 +500,104 @@ async def test_options_flow_rules_add_then_delete_interval(hass, config_entry):
         },
     )
     assert result["step_id"] == CONF_CONSUMPTION
+
+
+# ---------------------------------------------------------------------------
+# Offer catalogue defaults and monthly subscription
+# ---------------------------------------------------------------------------
+
+
+def _schema_default(result, key):
+    """Return the default (or suggested value) of a form field."""
+    for marker in result["data_schema"].schema:
+        if marker == key:
+            if (
+                suggested := (marker.description or {}).get("suggested_value")
+            ) is not None:
+                return suggested
+            if marker.default is vol.UNDEFINED:
+                return None
+            return marker.default()
+    raise KeyError(key)
+
+
+async def _start_hphc_flow(hass, pdl):
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "user"}
+    )
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            CONF_PDL: pdl,
+            CONF_CLIENT_ID: "an-id",
+            CONF_CLIENT_SECRET: "a-secret",
+            CONF_ECOWATT: False,
+            CONF_PRODUCTION: False,
+            CONF_CONSUMPTION: True,
+            CONF_SUBSCRIPTION: ATTR_HPHC,
+        },
+    )
+
+
+async def test_pricing_defaults_from_selected_offer(hass, pdl, mock_enedis):
+    """The HP/HC prices of the offer selected on MyElectricalData are suggested."""
+    mock_enedis.async_get_selected_offer = AsyncMock(
+        return_value=EnergyOffer(
+            id="o1",
+            offer_type="HC_HP",
+            hp_price=0.2146,
+            hc_price=0.1696,
+            subscription_price=15.65,
+        )
+    )
+    result = await _start_hphc_flow(hass, pdl)
+
+    assert result["step_id"] == "pricing"
+    assert _schema_default(result, ATTR_STANDARD) == 0.2146
+    assert _schema_default(result, ATTR_OFFPEAK) == 0.1696
+    # Left empty: the library follows the selected offer's subscription.
+    assert _schema_default(result, "subscription") is None
+
+
+async def test_pricing_ignores_offer_of_another_type(hass, pdl, mock_enedis):
+    """A BASE offer does not seed HP/HC prices: static defaults apply."""
+    mock_enedis.async_get_selected_offer = AsyncMock(
+        return_value=EnergyOffer(id="o1", offer_type="BASE", base_price=0.25)
+    )
+    result = await _start_hphc_flow(hass, pdl)
+
+    assert _schema_default(result, ATTR_STANDARD) == DEFAULT_HP_PRICE
+
+
+async def test_pricing_offer_lookup_error_falls_back(hass, pdl, mock_enedis):
+    """A catalogue error does not break the flow."""
+    mock_enedis.async_get_selected_offer = AsyncMock(
+        side_effect=EnedisException("boom")
+    )
+    result = await _start_hphc_flow(hass, pdl)
+
+    assert _schema_default(result, ATTR_STANDARD) == DEFAULT_HP_PRICE
+
+
+@pytest.mark.parametrize(
+    ("user_subscription", "stored"),
+    [({}, None), ({"subscription": 0}, 0), ({"subscription": 12.5}, 12.5)],
+)
+async def test_pricing_stores_monthly_subscription(
+    hass, pdl, user_subscription, stored
+):
+    """Only an entered subscription is stored (empty = follow the offer)."""
+    result = await _start_hphc_flow(hass, pdl)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {ATTR_STANDARD: 0.2, ATTR_OFFPEAK: 0.15, **user_subscription},
+    )
+    assert result["step_id"] == "intervals"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_AUTO_OFFPEAK: True}
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    prices = result["options"][CONF_CONSUMPTION][ATTR_PRICES]
+    assert prices[ATTR_STANDARD] == {ATTR_PRICE: 0.2}
+    assert prices.get("subscription") == stored

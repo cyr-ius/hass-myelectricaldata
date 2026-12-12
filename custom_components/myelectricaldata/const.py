@@ -33,6 +33,8 @@ CONF_ORANGE = "orange"
 CONF_RED = "red"
 CONF_WHITE = "white"
 CONF_SUBSCRIPTION = "abonnement"
+# Monthly subscription fee (EUR), key of myelectricaldatapy's Prices model.
+CONF_SUBSCRIPTION_PRICE = "subscription"
 CONF_SUMMARY = "summary"
 DEFAULT_CC_PRICE = 0.1740
 DEFAULT_HC_PRICE = 0.1470

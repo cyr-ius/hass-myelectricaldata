@@ -26,7 +26,11 @@
           "s_red": "ROUGE : Tarif heures pleines",
           "o_blue": "BLEU : Tarif heures creuses",
           "o_white": "BLANC : Tarif heures creuses",
-          "o_red": "ROUGE : Tarif heures creuses"
+          "o_red": "ROUGE : Tarif heures creuses",
+          "subscription": "Abonnement mensuel (€)"
+        },
+        "data_description": {
+          "subscription": "Laissez vide pour reprendre l'abonnement de l'offre sélectionnée pour ce PDL sur MyElectricalData, ou saisissez 0 pour l'exclure des coûts. Il est réparti sur les jours de chaque mois."
         }
       },
       "production_pricing": {
@@ -105,7 +109,11 @@
           "s_red": "ROUGE : Tarif heures pleines",
           "o_blue": "BLEU : Tarif heures creuses",
           "o_white": "BLANC : Tarif heures creuses",
-          "o_red": "ROUGE : Tarif heures creuses"
+          "o_red": "ROUGE : Tarif heures creuses",
+          "subscription": "Abonnement mensuel (€)"
+        },
+        "data_description": {
+          "subscription": "Laissez vide pour reprendre l'abonnement de l'offre sélectionnée pour ce PDL sur MyElectricalData, ou saisissez 0 pour l'exclure des coûts. Il est réparti sur les jours de chaque mois."
         }
       },
       "production": {

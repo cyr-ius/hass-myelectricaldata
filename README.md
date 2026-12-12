@@ -32,6 +32,11 @@ Add custom repositories
 
 - Possibility to add a specific price on a time slot
 
+- Tariffs suggested from the offer selected for your PDL on MyElectricalData,
+  and the monthly subscription included in the consumption costs: leave the
+  "Monthly subscription" field empty to follow the selected offer, or enter 0
+  to leave it out
+
 ## Configuration
 
 The preferred way to setup the platform is by enabling the discovery component.
