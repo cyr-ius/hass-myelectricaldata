@@ -39,7 +39,6 @@ from custom_components.myelectricaldata.const import (
 )
 from custom_components.myelectricaldata.coordinator import (
     EnedisDataUpdateCoordinator,
-    _parse_next_access_time,
 )
 
 
@@ -67,49 +66,6 @@ def coordinator(hass, config_entry):
     coord = EnedisDataUpdateCoordinator(hass, config_entry)
     coord.config_entry = config_entry
     return coord
-
-
-# ---------------------------------------------------------------------------
-# _parse_next_access_time
-# ---------------------------------------------------------------------------
-
-
-def test_parse_next_access_time_with_timezone():
-    """The gateway's ``2026-Sep-05 16:00:00+0000 UTC`` format is parsed."""
-    parsed = _parse_next_access_time("2026-Sep-05 16:00:00+0000 UTC")
-    assert parsed == dt(2026, 9, 5, 16, 0, 0, tzinfo=UTC)
-
-
-def test_parse_next_access_time_without_timezone_defaults_to_utc():
-    """A value with no offset is assumed to be UTC."""
-    parsed = _parse_next_access_time("2026-Sep-05 16:00:00")
-    assert parsed == dt(2026, 9, 5, 16, 0, 0, tzinfo=UTC)
-
-
-def test_parse_next_access_time_iso_retry_at():
-    """The v2 gateway ``retry_at`` is an ISO 8601 timestamp."""
-    parsed = _parse_next_access_time("2026-12-12T15:00:00Z")
-    assert parsed == dt(2026, 12, 12, 15, 0, tzinfo=UTC)
-
-
-def test_parse_next_access_time_retry_after_seconds():
-    """A 429 ``Retry-After`` header may hold a number of seconds."""
-    before = dt_util.utcnow()
-    parsed = _parse_next_access_time("120")
-    assert parsed is not None
-    assert before + timedelta(seconds=119) <= parsed
-    assert parsed <= dt_util.utcnow() + timedelta(seconds=121)
-
-
-def test_parse_next_access_time_retry_after_http_date():
-    """A 429 ``Retry-After`` header may hold an HTTP date."""
-    parsed = _parse_next_access_time("Sat, 12 Dec 2026 15:00:00 GMT")
-    assert parsed == dt(2026, 12, 12, 15, 0, tzinfo=UTC)
-
-
-def test_parse_next_access_time_none_or_garbage():
-    assert _parse_next_access_time(None) is None
-    assert _parse_next_access_time("not-a-date") is None
 
 
 # ---------------------------------------------------------------------------
@@ -240,7 +196,7 @@ async def test_async_update_data_reschedules_after_throttling(
     api = _make_api_mock()
     api.async_update = AsyncMock(
         side_effect=ThrottlingError(
-            "throttled", next_access_time="2999-Jan-01 00:00:00+0000 UTC"
+            "throttled", next_access_time="2999-01-01T00:00:00Z"
         )
     )
     coordinator.api = api
@@ -252,6 +208,26 @@ async def test_async_update_data_reschedules_after_throttling(
         await coordinator._async_update_data()
 
     mock_track.assert_called_once()
+    assert mock_track.call_args.args[2] == dt(2999, 1, 1, 0, 1, tzinfo=UTC)
+
+
+@pytest.mark.parametrize("next_access_time", [None, "not-a-date"])
+async def test_async_update_data_throttling_without_retry_time(
+    recorder_mock, coordinator, next_access_time
+):
+    """A throttling with no usable retry time schedules nothing extra."""
+    api = _make_api_mock()
+    api.async_update = AsyncMock(
+        side_effect=ThrottlingError("throttled", next_access_time=next_access_time)
+    )
+    coordinator.api = api
+
+    with patch(
+        "custom_components.myelectricaldata.coordinator.async_track_point_in_time",
+    ) as mock_track:
+        await coordinator._async_update_data()
+
+    mock_track.assert_not_called()
 
 
 async def test_async_update_data_uses_tempo_prices_for_tempo_subscription(

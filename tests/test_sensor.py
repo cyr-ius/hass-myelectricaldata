@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from datetime import datetime as dt
 from functools import partial
 from types import SimpleNamespace
@@ -16,6 +17,7 @@ from myelectricaldatapy import (
     Prices,
     StandardPrice,
     Subscription,
+    UsageStats,
 )
 
 from custom_components.myelectricaldata.const import (
@@ -72,6 +74,7 @@ def _fake_api(**overrides):
         ecowatt_day=None,
         last_refresh=None,
         last_access=None,
+        usage_stats=None,
         access=SimpleNamespace(
             call_number=3,
             ban=False,
@@ -251,6 +254,37 @@ def test_last_api_call_sensor_localizes_naive_refresh():
     sensor = LastApiCallSensor(coordinator, description)
     assert sensor._attr_native_value == dt_util.as_utc(naive)
     assert sensor._attr_extra_state_attributes["Quota"] == 10
+
+
+def test_last_api_call_sensor_exposes_usage_stats():
+    """The account usage statistics take precedence over the access check."""
+    description = DESCRIPTIONS["last_api_call"]
+    stats = UsageStats(
+        cached_requests=50,
+        no_cache_requests=2,
+        cached_limit=50,
+        no_cache_limit=10,
+        date=date(2026, 12, 12),
+    )
+    coordinator = _fake_coordinator(api=_fake_api(usage_stats=stats))
+    sensor = LastApiCallSensor(coordinator, description)
+    attributes = sensor._attr_extra_state_attributes
+    assert attributes["Call number"] == 50
+    assert attributes["Quota"] == 50
+    assert attributes["Quota remaining"] == 0
+    assert attributes["Quota reached"] is True
+    assert attributes["No-cache call number"] == 2
+    assert attributes["No-cache quota"] == 10
+    assert attributes["Quota date"] == date(2026, 12, 12)
+    assert "Banned" not in attributes
+
+
+def test_last_api_call_sensor_without_access_has_no_attributes():
+    """Before the first update there is nothing to expose."""
+    description = DESCRIPTIONS["last_api_call"]
+    coordinator = _fake_coordinator(api=_fake_api(access=None))
+    sensor = LastApiCallSensor(coordinator, description)
+    assert sensor._attr_extra_state_attributes == {}
 
 
 # ---------------------------------------------------------------------------
