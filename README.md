@@ -32,6 +32,10 @@ Add custom repositories
 
 - Possibility to add a specific price on a time slot
 
+- Off-peak hours (HP/HC and Tempo) taken from MyElectricalData (your Enedis
+  contract, else the hours set on your MyElectricalData account) and kept up to
+  date automatically, or your own ranges
+
 - Consumption priced with the offer selected for your PDL on MyElectricalData:
   its prices and monthly subscription follow MyElectricalData price changes.
   You can also enter your own prices to override them; the "Monthly

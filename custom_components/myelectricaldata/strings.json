@@ -42,9 +42,8 @@
       },
       "intervals": {
         "title": "Off-peak ranges",
-        "description": "Adjust the off-peak windows split from the load curve. They are read from your contract (22:00 -> 06:00 when unavailable). Enedis may change them during the year: enable the automatic mode to keep them in sync. Manual changes are overwritten while it is enabled. Leave the selection empty to continue.",
+        "description": "Set the off-peak windows split from the load curve (22:00 -> 06:00 by default). They are kept as entered: a notification tells you when the hours known by MyElectricalData differ. Leave the selection empty to continue.",
         "data": {
-          "auto_offpeak": "Automatically update off-peak hours from the contract",
           "intervals": "[%key:component::myelectricaldata::options::step::consumption::data::intervals%]"
         }
       },
@@ -72,6 +71,14 @@
         "menu_options": {
           "offer_pricing": "Use the prices of my MyElectricalData offer",
           "pricing": "Enter my own prices"
+        }
+      },
+      "offpeak_source": {
+        "title": "Off-peak hours",
+        "description": "MyElectricalData knows these off-peak hours for this PDL (from your Enedis contract, else from your MyElectricalData account): {hours}. Follow them, including future changes, or set your own ranges.",
+        "menu_options": {
+          "offpeak_auto": "Use the off-peak hours of MyElectricalData (updated automatically)",
+          "intervals": "Set my own off-peak ranges"
         }
       }
     },
@@ -141,7 +148,6 @@
           "o_red": "Price RED: off-peak hour",
           "price": "Price: full hour",
           "offpeak": "Price: off-peak hour",
-          "auto_offpeak": "Automatically update off-peak hours from the contract",
           "intervals": "Off-peak ranges",
           "interval_new_id": "Add new offpeak range"
         }
@@ -162,6 +168,14 @@
         "menu_options": {
           "offer_pricing": "Use the prices of my MyElectricalData offer",
           "pricing": "Enter my own prices"
+        }
+      },
+      "offpeak_source": {
+        "title": "Off-peak hours",
+        "description": "MyElectricalData knows these off-peak hours for this PDL (from your Enedis contract, else from your MyElectricalData account): {hours}. Currently configured: {current}. Follow them, including future changes, or set your own ranges.",
+        "menu_options": {
+          "offpeak_auto": "Use the off-peak hours of MyElectricalData (updated automatically)",
+          "offpeak_manual": "Set my own off-peak ranges"
         }
       }
     },

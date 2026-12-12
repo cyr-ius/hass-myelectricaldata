@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -270,17 +271,31 @@ async def test_user_step_tempo_subscription_goes_through_intervals(hass, pdl):
             "o_red": 0.5,
         },
     )
+    # No offpeak hours known by MyElectricalData: straight to the manual ranges.
     assert result["step_id"] == "intervals"
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["options"][CONF_CONSUMPTION][CONF_SERVICE] == DETAIL_CONSUM
-    assert result["options"][CONF_CONSUMPTION][ATTR_INTERVALS]
-    # The automatic mode is proposed and enabled by default.
-    assert result["options"][CONF_CONSUMPTION][CONF_AUTO_OFFPEAK] is True
+    assert (
+        result["options"][CONF_CONSUMPTION][ATTR_INTERVALS]
+        == DEFAULT_CONSUMPTION_TEMPO[ATTR_INTERVALS]
+    )
+    assert result["options"][CONF_CONSUMPTION][CONF_AUTO_OFFPEAK] is False
 
 
-async def test_user_step_intervals_can_disable_auto_offpeak(hass, pdl):
-    """The user can decline the automatic off-peak mode."""
+CONTRACT_HOURS = {
+    "1": {CONF_RULE_START_TIME: "22:30:00", CONF_RULE_END_TIME: "06:30:00"}
+}
+
+
+@pytest.mark.parametrize(
+    ("choice", "auto"), [("offpeak_auto", True), ("intervals", False)]
+)
+async def test_user_step_offpeak_source(hass, pdl, mock_enedis, choice, auto):
+    """Offpeak hours known by MyElectricalData: follow them or set own ranges."""
+    mock_enedis.async_get_contract = AsyncMock(
+        return_value=SimpleNamespace(offpeak_hours="HC (22H30-06H30)")
+    )
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": "user"}
     )
@@ -299,12 +314,99 @@ async def test_user_step_intervals_can_disable_auto_offpeak(hass, pdl):
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"standard": 0.18, "offpeak": 0.14}
     )
-    assert result["step_id"] == "intervals"
+    assert result["type"] is FlowResultType.MENU
+    assert result["step_id"] == "offpeak_source"
+    assert result["description_placeholders"] == {"hours": "22:30-06:30"}
+
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_AUTO_OFFPEAK: False}
+        result["flow_id"], {"next_step_id": choice}
     )
+    if choice == "intervals":
+        assert result["step_id"] == "intervals"
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["options"][CONF_CONSUMPTION][CONF_AUTO_OFFPEAK] is False
+    consumption = result["options"][CONF_CONSUMPTION]
+    assert consumption[CONF_AUTO_OFFPEAK] is auto
+    # Manual ranges are pre-filled with the hours of MyElectricalData.
+    assert consumption[ATTR_INTERVALS] == CONTRACT_HOURS
+
+
+async def _options_consumption_hphc(hass, config_entry):
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        config_entry,
+        options={
+            **config_entry.options,
+            CONF_AUTH: {
+                **config_entry.options[CONF_AUTH],
+                CONF_SUBSCRIPTION: ATTR_HPHC,
+            },
+        },
+    )
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    return await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": CONF_CONSUMPTION}
+    )
+
+
+async def test_options_offpeak_auto(hass, config_entry, mock_enedis):
+    """The options flow switches to the offpeak hours of MyElectricalData."""
+    mock_enedis.async_get_contract = AsyncMock(
+        return_value=SimpleNamespace(offpeak_hours="HC (22H30-06H30)")
+    )
+    result = await _options_consumption_hphc(hass, config_entry)
+    assert result["step_id"] == "offpeak_source"
+    assert result["description_placeholders"] == {
+        "hours": "22:30-06:30",
+        "current": "-",
+    }
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "offpeak_auto"}
+    )
+    assert result["step_id"] == "init"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "save"}
+    )
+    consumption = result["data"][CONF_CONSUMPTION]
+    assert consumption[CONF_AUTO_OFFPEAK] is True
+    assert consumption[ATTR_INTERVALS] == CONTRACT_HOURS
+    assert consumption[CONF_SERVICE] == DETAIL_CONSUM
+
+
+async def test_options_offpeak_manual(hass, config_entry, mock_enedis):
+    """Own ranges disable the automatic mode and keep the edit form."""
+    mock_enedis.async_get_contract = AsyncMock(
+        return_value=SimpleNamespace(offpeak_hours="HC (22H30-06H30)")
+    )
+    result = await _options_consumption_hphc(hass, config_entry)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "offpeak_manual"}
+    )
+    assert result["step_id"] == CONF_CONSUMPTION
+    # Editing a range comes back to the form, not to the menu.
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {ATTR_INTERVALS: CONF_RULE_NEW_ID}
+    )
+    assert result["step_id"] == "rules"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            "step_id": CONF_CONSUMPTION,
+            CONF_RULE_ID: "2",
+            CONF_RULE_START_TIME: "12:00:00",
+            CONF_RULE_END_TIME: "14:00:00",
+        },
+    )
+    assert result["step_id"] == CONF_CONSUMPTION
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "save"}
+    )
+    consumption = result["data"][CONF_CONSUMPTION]
+    assert consumption[CONF_AUTO_OFFPEAK] is False
+    assert consumption[ATTR_INTERVALS]["1"] == CONTRACT_HOURS["1"]
+    assert consumption[ATTR_INTERVALS]["2"][CONF_RULE_START_TIME] == "12:00:00"
 
 
 # ---------------------------------------------------------------------------
@@ -599,9 +701,7 @@ async def test_pricing_stores_monthly_subscription(
         {ATTR_STANDARD: 0.2, ATTR_OFFPEAK: 0.15, **user_subscription},
     )
     assert result["step_id"] == "intervals"
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_AUTO_OFFPEAK: True}
-    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     prices = result["options"][CONF_CONSUMPTION][ATTR_PRICES]
@@ -629,9 +729,7 @@ async def test_offer_pricing_creates_entry_without_prices(hass, pdl, mock_enedis
         result["flow_id"], {"next_step_id": "offer_pricing"}
     )
     assert result["step_id"] == "intervals"
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_AUTO_OFFPEAK: True}
-    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     consumption = result["options"][CONF_CONSUMPTION]

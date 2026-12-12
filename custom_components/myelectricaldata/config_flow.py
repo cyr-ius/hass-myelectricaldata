@@ -79,7 +79,7 @@ from .const import (
     SAVE,
     URL,
 )
-from .helpers import parse_offpeak_hours
+from .helpers import format_offpeak, parse_offpeak_hours
 
 # Plain value lists so the frontend resolves each label through the
 # selector's translation_key (an explicit SelectOptionDict label would be
@@ -171,25 +171,32 @@ def _offer_label(offer: EnergyOffer) -> str:
     return f"{offer.name} ({offer.offer_type})" if offer.name else offer.offer_type
 
 
+def _copy_intervals(
+    intervals: Mapping[str, Mapping[str, str]],
+) -> dict[str, dict[str, str]]:
+    """Return a copy of ``intervals`` that can be edited in place."""
+    return {key: dict(value) for key, value in intervals.items()}
+
+
 def _default_intervals() -> dict[str, dict[str, str]]:
     """Return a fresh copy of the built-in off-peak windows (22:00 -> 06:00)."""
-    return {
-        key: dict(value)
-        for key, value in DEFAULT_CONSUMPTION_TEMPO[ATTR_INTERVALS].items()
-    }
+    return _copy_intervals(DEFAULT_CONSUMPTION_TEMPO[ATTR_INTERVALS])
 
 
-async def _async_intervals_defaults(api: Enedis, pdl: str) -> dict[str, dict[str, str]]:
-    """Return the contract offpeak windows, falling back to static defaults."""
+async def _async_contract_intervals(
+    api: Enedis, pdl: str
+) -> dict[str, dict[str, str]] | None:
+    """Return the offpeak windows known by MyElectricalData, if any.
+
+    myelectricaldatapy reads them from the Enedis contract, else from the
+    offpeak hours set on the PDL of the MyElectricalData account.
+    """
     contract = None
     try:
         contract = await api.async_get_contract(pdl)
     except EnedisException as error:
         _LOGGER.debug("Contract unavailable: %s", error)
-    return (
-        parse_offpeak_hours(contract.offpeak_hours if contract else None)
-        or _default_intervals()
-    )
+    return parse_offpeak_hours(contract.offpeak_hours if contract else None) or None
 
 
 def _subscription_pricing_schema(
@@ -372,7 +379,8 @@ class MyElectricalFlowHandler(
         self._offer: EnergyOffer | None = None
         self._use_offer = False
         self._intervals: dict[str, dict[str, str]] = {}
-        self._auto_offpeak = True
+        self._contract_intervals: dict[str, dict[str, str]] | None = None
+        self._auto_offpeak = False
 
     @staticmethod
     @callback
@@ -399,8 +407,11 @@ class MyElectricalFlowHandler(
                     ATTR_HPHC,
                     ATTR_TEMPO,
                 ):
-                    self._intervals = await _async_intervals_defaults(
+                    self._contract_intervals = await _async_contract_intervals(
                         api, user_input[CONF_PDL]
+                    )
+                    self._intervals = _copy_intervals(
+                        self._contract_intervals or _default_intervals()
                     )
                 return await self.async_step_pricing_source()
 
@@ -514,35 +525,62 @@ class MyElectricalFlowHandler(
             ATTR_HPHC,
             ATTR_TEMPO,
         ):
-            return await self.async_step_intervals()
+            return await self.async_step_offpeak_source()
+        return await self._async_after_intervals()
+
+    async def _async_after_intervals(self) -> ConfigFlowResult:
+        """Move on once the offpeak windows are chosen."""
         if self._data[CONF_PRODUCTION]:
             return await self.async_step_production_pricing()
         return self._async_create_entry()
 
+    async def async_step_offpeak_source(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Offer to follow the offpeak hours known by MyElectricalData.
+
+        Only when MyElectricalData has offpeak hours for the PDL; otherwise
+        the windows are set by hand (22:00 -> 06:00 by default).
+        """
+        if not self._contract_intervals:
+            return await self.async_step_intervals()
+        return self.async_show_menu(
+            step_id="offpeak_source",
+            menu_options=["offpeak_auto", "intervals"],
+            description_placeholders={
+                "hours": format_offpeak(self._contract_intervals)
+            },
+        )
+
+    async def async_step_offpeak_auto(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Follow the offpeak hours of MyElectricalData (automatic mode)."""
+        assert self._contract_intervals is not None
+        self._intervals = _copy_intervals(self._contract_intervals)
+        self._auto_offpeak = True
+        return await self._async_after_intervals()
+
     async def async_step_intervals(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Review the off-peak windows applied to the load curve.
+        """Set the off-peak windows applied to the load curve by hand.
 
         HP/HC and Tempo split the load curve into full/offpeak buckets using
-        these windows, read from the contract (22:00 -> 06:00 when unavailable).
-        Enedis can change them during the year, so the user may let the
-        integration keep them in sync with the contract. Submitting without a
-        selection keeps the current windows and moves on.
+        these windows, pre-filled with the ones of MyElectricalData (22:00 ->
+        06:00 when unavailable). They are then kept as entered (no automatic
+        sync). Submitting without a selection keeps the windows and moves on.
         """
         if user_input is not None:
-            self._auto_offpeak = user_input[CONF_AUTO_OFFPEAK]
+            self._auto_offpeak = False
             if selected := user_input.get(ATTR_INTERVALS):
                 return await self.async_step_rules(None, selected, CONF_CONSUMPTION)
-            if self._data[CONF_PRODUCTION]:
-                return await self.async_step_production_pricing()
-            return self._async_create_entry()
+            return await self._async_after_intervals()
 
         return self.async_show_form(
             step_id="intervals",
             data_schema=vol.Schema(
                 {
-                    vol.Required(CONF_AUTO_OFFPEAK, default=self._auto_offpeak): bool,
                     vol.Optional(ATTR_INTERVALS): SelectSelector(
                         SelectSelectorConfig(
                             options=self.get_intervals(CONF_CONSUMPTION),
@@ -632,6 +670,8 @@ class MyElectricalDataOptionsFlowHandler(_RulesFlowMixin, config_entries.Options
         }
         self._conf_rule_id: str | None = None
         self._price_defaults: dict[str, Any] | None = None
+        self._contract_intervals: dict[str, dict[str, str]] | None = None
+        self._offpeak_manual = False
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -802,26 +842,20 @@ class MyElectricalDataOptionsFlowHandler(_RulesFlowMixin, config_entries.Options
             ATTR_HPHC,
             ATTR_TEMPO,
         )
-        if forces_detail and not consumption.get(ATTR_INTERVALS):
+        if forces_detail and not self._offpeak_manual:
             auth = self._data[CONF_AUTH]
             if auth.get(CONF_CLIENT_ID) and auth.get(CONF_CLIENT_SECRET):
                 api = _create_api(
                     self.hass, auth[CONF_CLIENT_ID], auth[CONF_CLIENT_SECRET]
                 )
-                consumption[ATTR_INTERVALS] = await _async_intervals_defaults(
+                self._contract_intervals = await _async_contract_intervals(
                     api, self.config_entry.data[CONF_PDL]
                 )
-            else:
-                # Entry migrated from the token-based API, not re-authenticated.
-                consumption[ATTR_INTERVALS] = _default_intervals()
-        auto_offpeak: dict[Any, Any] = {}
-        if forces_detail:
-            auto_offpeak[
-                vol.Required(
-                    CONF_AUTO_OFFPEAK,
-                    default=consumption.get(CONF_AUTO_OFFPEAK, False),
-                )
-            ] = bool
+            # else: entry migrated from the token API, not re-authenticated.
+            if self._contract_intervals:
+                return await self.async_step_offpeak_source()
+        if forces_detail and not consumption.get(ATTR_INTERVALS):
+            consumption[ATTR_INTERVALS] = _default_intervals()
         data_schema = vol.Schema(
             {
                 vol.Optional(
@@ -840,7 +874,6 @@ class MyElectricalDataOptionsFlowHandler(_RulesFlowMixin, config_entries.Options
                         translation_key="consumption_choice",
                     )
                 ),
-                **auto_offpeak,
                 vol.Optional(ATTR_INTERVALS): SelectSelector(
                     SelectSelectorConfig(
                         options=self.get_intervals(step_id),
@@ -852,14 +885,54 @@ class MyElectricalDataOptionsFlowHandler(_RulesFlowMixin, config_entries.Options
         )
         if user_input is not None:
             self._data[step_id].update({CONF_SERVICE: user_input.get(CONF_SERVICE)})
-            if CONF_AUTO_OFFPEAK in user_input:
-                self._data[step_id][CONF_AUTO_OFFPEAK] = user_input[CONF_AUTO_OFFPEAK]
             if sel_interval := user_input.get(ATTR_INTERVALS):
                 return await self.async_step_rules(None, sel_interval, step_id)
             return await self.async_step_init()
         return self.async_show_form(
             step_id=step_id, data_schema=data_schema, last_step=False
         )
+
+    async def async_step_offpeak_source(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Offer to follow the offpeak hours known by MyElectricalData."""
+        assert self._contract_intervals is not None
+        current = self._data[CONF_CONSUMPTION].get(ATTR_INTERVALS) or {}
+        return self.async_show_menu(
+            step_id="offpeak_source",
+            menu_options=["offpeak_auto", "offpeak_manual"],
+            description_placeholders={
+                "hours": format_offpeak(self._contract_intervals),
+                "current": format_offpeak(current) or "-",
+            },
+        )
+
+    async def async_step_offpeak_auto(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Follow the offpeak hours of MyElectricalData (automatic mode)."""
+        assert self._contract_intervals is not None
+        self._data[CONF_CONSUMPTION].update(
+            {
+                CONF_SERVICE: DETAIL_CONSUM,
+                CONF_AUTO_OFFPEAK: True,
+                ATTR_INTERVALS: _copy_intervals(self._contract_intervals),
+            }
+        )
+        return await self.async_step_init()
+
+    async def async_step_offpeak_manual(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Edit the offpeak windows by hand (no automatic sync)."""
+        self._offpeak_manual = True
+        consumption = self._data[CONF_CONSUMPTION]
+        consumption[CONF_AUTO_OFFPEAK] = False
+        if not consumption.get(ATTR_INTERVALS):
+            consumption[ATTR_INTERVALS] = _copy_intervals(
+                self._contract_intervals or _default_intervals()
+            )
+        return await self.async_step_consumption()
 
     async def async_step_save(
         self, user_input: dict[str, Any] | None = None
