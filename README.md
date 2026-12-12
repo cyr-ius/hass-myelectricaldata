@@ -42,6 +42,15 @@ Add custom repositories
   subscription" field then stays optional (empty follows the selected offer,
   0 leaves it out)
 
+- Compare the offers of the MyElectricalData catalogue with your real
+  consumption (`myelectricaldata.compare_offers`)
+
+- Self-consumption balance of a producing PDL
+  (`myelectricaldata.self_consumption`)
+
+- Daily API quotas of your MyElectricalData account exposed on the
+  "Last API Call" sensor
+
 ## Configuration
 
 The preferred way to setup the platform is by enabling the discovery component.
@@ -82,3 +91,45 @@ My contract stipulates off-peak hours from 01H30 to 08H00 and from 12H30 to 14H3
 ![image](https://user-images.githubusercontent.com/1258123/233062536-4082587d-9993-4ece-9d03-c3c10f8195ba.png)
 ![image](https://user-images.githubusercontent.com/1258123/233062609-4bc02fbc-6243-40c1-9723-0ea186df28fc.png)
 ![image](https://user-images.githubusercontent.com/1258123/233062682-f68706ec-1178-43e1-b8e5-979ce5bb5d10.png)
+
+## Actions
+
+### Compare offers
+
+`myelectricaldata.compare_offers` prices your consumption with every offer of
+the MyElectricalData catalogue and returns them from the cheapest (EUR incl.
+VAT: energy, prorated subscription and total). The subscribed power and the
+off-peak hours come from your Enedis contract. With a load curve, `BASE`,
+`HC_HP` and `TEMPO` offers are priced; with daily data only, `BASE` ones. The
+offer selected for your PDL is flagged `selected` and repeated in
+`selected_offer` with its rank.
+
+```yaml
+action: myelectricaldata.compare_offers
+data:
+  entry: <config entry id>
+  start_date: "2025-12-01" # optional, one year before end_date by default
+  end_date: "2026-12-01" # optional (excluded), today by default
+  offer_types: [BASE, HC_HP] # optional, all by default
+  provider: EDF # optional
+  limit: 5 # optional, 10 by default
+response_variable: offers
+```
+
+### Self-consumption
+
+`myelectricaldata.self_consumption` crosses the consumption and production
+load curves of the period: consumed, produced, self-consumed energy, surplus
+fed into the grid, energy drawn from it (kWh), self-consumption and
+self-sufficiency rates (%).
+
+```yaml
+action: myelectricaldata.self_consumption
+data:
+  entry: <config entry id>
+  start_date: "2026-06-01" # optional, one year before end_date by default
+  end_date: "2026-09-01" # optional (excluded), today by default
+response_variable: balance
+```
+
+Both actions call the MyElectricalData API and count against your daily quota.

@@ -226,6 +226,13 @@
         "auto": "Use the off-peak hours of MyElectricalData (updated automatically)",
         "manual": "Set my own off-peak ranges"
       }
+    },
+    "offer_types": {
+      "options": {
+        "BASE": "Base",
+        "HC_HP": "Peak / off-peak hours",
+        "TEMPO": "Tempo"
+      }
     }
   },
   "entity": {
@@ -303,6 +310,54 @@
         "statistic_id": {
           "name": "Statistic Id",
           "description": "Select statistic to rebuild data from"
+        }
+      }
+    },
+    "compare_offers": {
+      "name": "Compare offers",
+      "description": "Price the consumption of the delivery point with the offers of the MyElectricalData catalogue, from the cheapest (EUR incl. VAT). The subscribed power and the off-peak hours come from the Enedis contract.",
+      "fields": {
+        "entry": {
+          "name": "Entry",
+          "description": "Delivery point (PDL) whose consumption is priced"
+        },
+        "start_date": {
+          "name": "Start date",
+          "description": "First day of the period (one year before the end date by default)"
+        },
+        "end_date": {
+          "name": "End date",
+          "description": "Day after the last day of the period (today by default)"
+        },
+        "offer_types": {
+          "name": "Offer types",
+          "description": "Only compare these offer types (all of them by default). Without a load curve only BASE offers can be priced"
+        },
+        "provider": {
+          "name": "Provider",
+          "description": "Only compare the offers of this provider"
+        },
+        "limit": {
+          "name": "Limit",
+          "description": "Number of offers returned"
+        }
+      }
+    },
+    "self_consumption": {
+      "name": "Self-consumption",
+      "description": "Cross the consumption and production load curves: self-consumed energy, surplus fed into the grid, energy drawn from it, self-consumption and self-sufficiency rates (%).",
+      "fields": {
+        "entry": {
+          "name": "Entry",
+          "description": "Delivery point (PDL) to analyse"
+        },
+        "start_date": {
+          "name": "Start date",
+          "description": "First day of the period (one year before the end date by default)"
+        },
+        "end_date": {
+          "name": "End date",
+          "description": "Day after the last day of the period (today by default)"
         }
       }
     }

@@ -102,3 +102,72 @@ rebuild_data:
           filter:
             integration: myelectricaldata
             domain: sensor
+
+# Offers simulator.
+compare_offers:
+  name: Compare offers
+  fields:
+    entry:
+      name: Entry
+      required: true
+      selector:
+        config_entry:
+          integration: myelectricaldata
+    start_date:
+      name: Start Date
+      required: false
+      selector:
+        date:
+    end_date:
+      name: End Date
+      required: false
+      selector:
+        date:
+    offer_types:
+      name: Offer types
+      required: false
+      selector:
+        select:
+          multiple: true
+          mode: list
+          translation_key: "offer_types"
+          options:
+            - BASE
+            - HC_HP
+            - TEMPO
+    provider:
+      name: Provider
+      required: false
+      selector:
+        text:
+    limit:
+      name: Limit
+      required: false
+      default: 10
+      selector:
+        number:
+          min: 1
+          max: 100
+          step: 1
+          mode: box
+
+# Self-consumption balance.
+self_consumption:
+  name: Self-consumption
+  fields:
+    entry:
+      name: Entry
+      required: true
+      selector:
+        config_entry:
+          integration: myelectricaldata
+    start_date:
+      name: Start Date
+      required: false
+      selector:
+        date:
+    end_date:
+      name: End Date
+      required: false
+      selector:
+        date:

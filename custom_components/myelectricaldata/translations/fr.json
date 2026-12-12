@@ -228,6 +228,13 @@
         "auto": "Utiliser les heures creuses de MyElectricalData (mises à jour automatiquement)",
         "manual": "Définir mes propres plages"
       }
+    },
+    "offer_types": {
+      "options": {
+        "BASE": "Base",
+        "HC_HP": "Heures pleines / heures creuses",
+        "TEMPO": "Tempo"
+      }
     }
   },
   "entity": {
@@ -373,6 +380,54 @@
         "statistic_id": {
           "name": "Id de statistique",
           "description": "Sélectionnez la statistique dont les données doivent être reconstruites"
+        }
+      }
+    },
+    "compare_offers": {
+      "name": "Comparer les offres",
+      "description": "Valorise la consommation du point de livraison avec les offres du catalogue MyElectricalData, de la moins chère à la plus chère (EUR TTC). La puissance souscrite et les heures creuses proviennent du contrat Enedis.",
+      "fields": {
+        "entry": {
+          "name": "Entrée",
+          "description": "Point de livraison (PDL) dont la consommation est valorisée"
+        },
+        "start_date": {
+          "name": "Date de début",
+          "description": "Premier jour de la période (par défaut un an avant la date de fin)"
+        },
+        "end_date": {
+          "name": "Date de fin",
+          "description": "Lendemain du dernier jour de la période (par défaut aujourd'hui)"
+        },
+        "offer_types": {
+          "name": "Types d'offre",
+          "description": "Ne comparer que ces types d'offre (tous par défaut). Sans courbe de charge, seules les offres BASE sont valorisées"
+        },
+        "provider": {
+          "name": "Fournisseur",
+          "description": "Ne comparer que les offres de ce fournisseur"
+        },
+        "limit": {
+          "name": "Limite",
+          "description": "Nombre d'offres renvoyées"
+        }
+      }
+    },
+    "self_consumption": {
+      "name": "Autoconsommation",
+      "description": "Croise les courbes de charge de consommation et de production : énergie autoconsommée, surplus injecté sur le réseau, énergie soutirée, taux d'autoconsommation et d'autoproduction (%).",
+      "fields": {
+        "entry": {
+          "name": "Entrée",
+          "description": "Point de livraison (PDL) à analyser"
+        },
+        "start_date": {
+          "name": "Date de début",
+          "description": "Premier jour de la période (par défaut un an avant la date de fin)"
+        },
+        "end_date": {
+          "name": "Date de fin",
+          "description": "Lendemain du dernier jour de la période (par défaut aujourd'hui)"
         }
       }
     }
