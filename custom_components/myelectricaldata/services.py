@@ -36,7 +36,9 @@ from myelectricaldatapy.const import (
     ATTR_STANDARD,
     ATTR_TEMPO,
     DAILY_CONSUM,
+    DAILY_PROD,
     DETAIL_CONSUM,
+    DETAIL_PROD,
 )
 
 from .const import (
@@ -74,15 +76,35 @@ from .helpers import (
 
 _LOGGER = logging.getLogger(__name__)
 
-HISTORY_SERVICE_SCHEMA = vol.Schema(
-    {
-        vol.Required(CONF_ENTRY): str,
-        vol.Required(CONF_SERVICE): str,
-        vol.Required(CONF_START_DATE): cv.datetime,
-        vol.Required(CONF_END_DATE): cv.datetime,
-        vol.Optional(ATTR_PRICE): cv.positive_float,
-        vol.Optional(CONF_OFF_PRICE): cv.positive_float,
-    }
+# Enedis keeps at most 36 months of history: a longer fetch only spends quota.
+MAX_FETCH_PERIOD = timedelta(days=3 * 366)
+
+
+def _valid_fetch_period(data: dict[str, Any]) -> dict[str, Any]:
+    """Reject an empty, reversed or overlong fetch_data period."""
+    start = dt_util.as_utc(data[CONF_START_DATE])
+    end = dt_util.as_utc(data[CONF_END_DATE])
+    if start >= end:
+        raise vol.Invalid("The start date must be before the end date")
+    if end - start > MAX_FETCH_PERIOD:
+        raise vol.Invalid("The period cannot exceed 3 years")
+    return data
+
+
+HISTORY_SERVICE_SCHEMA = vol.All(
+    vol.Schema(
+        {
+            vol.Required(CONF_ENTRY): str,
+            vol.Required(CONF_SERVICE): vol.In(
+                [DAILY_CONSUM, DETAIL_CONSUM, DAILY_PROD, DETAIL_PROD]
+            ),
+            vol.Required(CONF_START_DATE): cv.datetime,
+            vol.Required(CONF_END_DATE): cv.datetime,
+            vol.Optional(ATTR_PRICE): cv.positive_float,
+            vol.Optional(CONF_OFF_PRICE): cv.positive_float,
+        }
+    ),
+    _valid_fetch_period,
 )
 CLEAR_SERVICE_SCHEMA = vol.Schema(
     {

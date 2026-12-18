@@ -515,6 +515,43 @@ async def test_options_flow_authentication_then_pricing_returns_to_menu(
     assert result["type"] is FlowResultType.MENU
 
 
+async def test_options_flow_authentication_does_not_send_secret(
+    hass, config_entry, mock_enedis
+):
+    """The stored secret is never a form default; left empty, it is kept."""
+    config_entry.add_to_hass(hass)
+    stored = config_entry.options[CONF_AUTH]
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": CONF_AUTH}
+    )
+    secret_key = next(
+        key for key in result["data_schema"].schema if key == CONF_CLIENT_SECRET
+    )
+    assert secret_key.default is vol.UNDEFINED
+    assert stored[CONF_CLIENT_SECRET] not in str(result)
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_CLIENT_ID: stored[CONF_CLIENT_ID],
+            CONF_ECOWATT: False,
+            CONF_SUBSCRIPTION: ATTR_STANDARD,
+        },
+    )
+    assert result["step_id"] == "pricing"
+    mock_enedis.async_has_access.assert_not_called()
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {ATTR_STANDARD: 0.2}
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "save"}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_AUTH][CONF_CLIENT_SECRET] == stored[CONF_CLIENT_SECRET]
+
+
 async def test_options_flow_authentication_validates_new_credentials(
     hass, config_entry, mock_enedis
 ):
