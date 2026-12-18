@@ -718,10 +718,9 @@ class MyElectricalDataOptionsFlowHandler(_RulesFlowMixin, config_entries.Options
                     CONF_CLIENT_ID,
                     default=self._data[step_id].get(CONF_CLIENT_ID, ""),
                 ): str,
-                vol.Required(
-                    CONF_CLIENT_SECRET,
-                    default=self._data[step_id].get(CONF_CLIENT_SECRET, ""),
-                ): SECRET_SELECTOR,
+                # Never sent back to the browser: left empty, the stored
+                # secret is kept.
+                vol.Optional(CONF_CLIENT_SECRET): SECRET_SELECTOR,
                 vol.Required(
                     CONF_ECOWATT,
                     default=self._data[step_id].get(CONF_ECOWATT, False),
@@ -737,6 +736,12 @@ class MyElectricalDataOptionsFlowHandler(_RulesFlowMixin, config_entries.Options
             }
         )
         errors: dict[str, str] = {}
+        if user_input is not None:
+            user_input = {
+                **user_input,
+                CONF_CLIENT_SECRET: user_input.get(CONF_CLIENT_SECRET)
+                or self._data[step_id].get(CONF_CLIENT_SECRET, ""),
+            }
         if user_input is not None and (
             user_input[CONF_CLIENT_ID] != self._data[step_id].get(CONF_CLIENT_ID)
             or user_input[CONF_CLIENT_SECRET]

@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+import voluptuous as vol
 from homeassistant.core import Context
 from homeassistant.exceptions import (
     HomeAssistantError,
@@ -80,6 +81,37 @@ async def test_reload_history_raises_when_entry_missing(hass):
             },
             blocking=True,
         )
+
+
+@pytest.mark.parametrize(
+    ("service", "start", "end"),
+    [
+        ("unknown_service", dt(2026, 1, 1), dt(2026, 1, 2)),  # noqa: DTZ001
+        (DAILY_CONSUM, dt(2026, 1, 2), dt(2026, 1, 1)),  # noqa: DTZ001
+        (DAILY_CONSUM, dt(2026, 1, 1), dt(2026, 1, 1)),  # noqa: DTZ001
+        (DAILY_CONSUM, dt(2020, 1, 1), dt(2026, 1, 1)),  # noqa: DTZ001
+    ],
+    ids=["unknown-service", "reversed", "empty", "longer-than-3-years"],
+)
+async def test_reload_history_rejects_invalid_input(hass, service, start, end):
+    """fetch_data refuses an unknown service and an invalid or overlong period."""
+    await async_services(hass)
+    with (
+        patch(f"{SERVICES}.EnedisByPDL") as mock_api,
+        pytest.raises(vol.Invalid),
+    ):
+        await hass.services.async_call(
+            DOMAIN,
+            FETCH_SERVICE,
+            {
+                CONF_ENTRY: "entry",
+                CONF_SERVICE: service,
+                CONF_START_DATE: start,
+                CONF_END_DATE: end,
+            },
+            blocking=True,
+        )
+    mock_api.assert_not_called()
 
 
 async def test_reload_history_uses_explicit_price_and_imports_statistics(

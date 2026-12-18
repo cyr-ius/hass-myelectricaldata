@@ -110,6 +110,9 @@
           "client_secret": "Client secret",
           "ecowatt": "Activer le sensor Ecowatt",
           "abonnement": "Abonnement"
+        },
+        "data_description": {
+          "client_secret": "Laisser vide pour conserver le secret actuel."
         }
       },
       "pricing": {
