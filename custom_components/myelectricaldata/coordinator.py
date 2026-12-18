@@ -19,6 +19,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.event import async_track_point_in_time
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 from myelectricaldatapy import (
@@ -76,15 +77,27 @@ MAX_RETRIES = 2
 MAX_WAIT = 30.0
 
 # Enedis rejects any daily request starting before the meter (re)activation
-# with this message (ADAM-ERR0123).
-ACTIVATION_ERROR = "last activation date"
+# with the ADAM-ERR0123 code. The v1 gateway forwarded the Enedis message
+# ("...anterior to the meter's last activation date"); the v2 gateway only
+# returns the code, per yearly sub-range ("ADAM-ERR0123 for X to Y; ...").
+ACTIVATION_ERRORS = ("adam-err0123", "last activation date")
+
+# Start floors learnt by probing, kept across restarts so a restart does not
+# replay the rejected requests (and the probe) against the daily quota.
+STORAGE_VERSION = 1
 
 _LOGGER = logging.getLogger(__name__)
 
 
+def start_floor_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, str]]:
+    """Return the store holding the start floors learnt for an entry."""
+    return Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry_id}.start_floor")
+
+
 def _is_activation_error(error: EnedisException) -> bool:
     """Return True when Enedis refused a period older than the meter activation."""
-    return ACTIVATION_ERROR in str(error).lower()
+    message = str(error).lower()
+    return any(marker in message for marker in ACTIVATION_ERRORS)
 
 
 def _parse_activation_date(value: str | None) -> date | None:
@@ -111,6 +124,7 @@ class EnedisDataUpdateCoordinator(DataUpdateCoordinator):
         # Earliest start date Enedis accepted for each daily service, learnt
         # by _async_probe_first_accepted_date after an activation date error.
         self._start_floor: dict[str, date] = {}
+        self._store = start_floor_store(hass, config_entry.entry_id)
         self._throttle_retry_unsub: CALLBACK_TYPE | None = None
 
         super().__init__(
@@ -136,9 +150,27 @@ class EnedisDataUpdateCoordinator(DataUpdateCoordinator):
             )
         return client_id, client_secret
 
+    async def _async_load_start_floor(self) -> None:
+        """Restore the start floors learnt before the last restart."""
+        stored = await self._store.async_load() or {}
+        for service, value in stored.items():
+            try:
+                self._start_floor[service] = date.fromisoformat(value)
+            except TypeError, ValueError:
+                _LOGGER.debug(
+                    "Ignoring invalid stored start floor %s=%s", service, value
+                )
+
+    async def _async_save_start_floor(self) -> None:
+        """Persist the start floors learnt by probing."""
+        await self._store.async_save(
+            {service: floor.isoformat() for service, floor in self._start_floor.items()}
+        )
+
     async def _async_setup(self) -> None:
         """Set up the coordinator."""
         client_id, client_secret = self._credentials()
+        await self._async_load_start_floor()
         try:
             subscription = getattr(
                 Subscription,
@@ -418,6 +450,7 @@ class EnedisDataUpdateCoordinator(DataUpdateCoordinator):
             learnt = True
 
         if learnt:
+            await self._async_save_start_floor()
             # Collect from the new start shortly instead of in SCAN_INTERVAL.
             self._cancel_throttle_retry()
             self._throttle_retry_unsub = async_track_point_in_time(

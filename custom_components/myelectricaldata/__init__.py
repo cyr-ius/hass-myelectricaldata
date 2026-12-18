@@ -34,7 +34,7 @@ from .const import (
     ISSUE_OFFPEAK_UPDATED,
     PLATFORMS,
 )
-from .coordinator import EnedisDataUpdateCoordinator
+from .coordinator import EnedisDataUpdateCoordinator, start_floor_store
 from .services import async_services
 
 type MyElectricalDataConfigEntry = ConfigEntry[EnedisDataUpdateCoordinator]
@@ -183,9 +183,10 @@ async def async_unload_entry(
 async def async_remove_entry(
     hass: HomeAssistant, entry: MyElectricalDataConfigEntry
 ) -> None:
-    """Drop the repair issues raised for a removed entry."""
+    """Drop the repair issues and stored state of a removed entry."""
     for issue in (ISSUE_OFFPEAK_MISMATCH, ISSUE_OFFPEAK_UPDATED):
         ir.async_delete_issue(hass, DOMAIN, f"{issue}_{entry.entry_id}")
+    await start_floor_store(hass, entry.entry_id).async_remove()
 
 
 async def _async_update_listener(

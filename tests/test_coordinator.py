@@ -16,6 +16,7 @@ from myelectricaldatapy import (
     ATTR_PRICE,
     ATTR_STANDARD,
     DAILY_CONSUM,
+    DAILY_PROD,
     AuthenticationError,
     EnedisException,
     EnergyOffer,
@@ -39,6 +40,7 @@ from custom_components.myelectricaldata.const import (
 )
 from custom_components.myelectricaldata.coordinator import (
     EnedisDataUpdateCoordinator,
+    _is_activation_error,
 )
 
 
@@ -526,6 +528,88 @@ async def test_contract_activation_date_bounds_start(recorder_mock, coordinator)
 
     for call in api.set_data_fetch.call_args_list:
         assert call.kwargs["start"].date() == activation
+
+
+V2_ACTIVATION_MSG = (
+    "ADAM-ERR0123 for 2025-12-17 to 2026-12-17; "
+    "ADAM-ERR0123 for 2024-12-17 to 2025-12-17"
+)
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        (ACTIVATION_MSG, True),
+        (V2_ACTIVATION_MSG, True),
+        ("adam-err0123", True),
+        ("No consumption data available for this period", False),
+        ("Internal server error", False),
+    ],
+)
+def test_is_activation_error(message, expected):
+    """Both the v1 Enedis message and the v2 gateway code are recognised."""
+    assert _is_activation_error(EnedisException(message)) is expected
+
+
+async def test_v2_activation_error_moves_next_start(
+    recorder_mock, coordinator, hass_storage, config_entry
+):
+    """The v2 gateway message (code only) triggers the probe (issue #174)."""
+    today = dt_util.now().date()
+    activation = today - timedelta(days=12)
+    api = _make_api_mock()
+    api.async_update = AsyncMock(side_effect=EnedisException(V2_ACTIVATION_MSG))
+    coordinator.api = api
+
+    async def fetch(service, pdl, start, end):
+        if start.date() < activation:
+            raise EnedisException(f"ADAM-ERR0123 for {start.date()} to {end.date()}")
+        return {}
+
+    client = MagicMock()
+    client.async_fetch_datas = AsyncMock(side_effect=fetch)
+    with (
+        patch(
+            "custom_components.myelectricaldata.coordinator.Enedis",
+            return_value=client,
+        ),
+        patch(
+            "custom_components.myelectricaldata.coordinator.async_track_point_in_time",
+            return_value=lambda: None,
+        ),
+    ):
+        await coordinator._async_update_data()
+
+    assert coordinator._start_floor[DAILY_CONSUM] == activation
+    stored = hass_storage[f"{DOMAIN}.{config_entry.entry_id}.start_floor"]
+    assert stored["data"][DAILY_CONSUM] == activation.isoformat()
+
+
+async def test_start_floor_restored_after_restart(
+    recorder_mock, hass, config_entry, hass_storage
+):
+    """A floor learnt before a restart bounds the first collection after it."""
+    activation = dt_util.now().date() - timedelta(days=9)
+    hass_storage[f"{DOMAIN}.{config_entry.entry_id}.start_floor"] = {
+        "version": 1,
+        "key": f"{DOMAIN}.{config_entry.entry_id}.start_floor",
+        "data": {DAILY_CONSUM: activation.isoformat(), DAILY_PROD: "garbage"},
+    }
+    config_entry.add_to_hass(hass)
+    coordinator = EnedisDataUpdateCoordinator(hass, config_entry)
+    await coordinator._async_load_start_floor()
+
+    assert coordinator._start_floor == {DAILY_CONSUM: activation}
+
+    api = _make_api_mock()
+    coordinator.api = api
+    await coordinator._async_update_data()
+    starts = {
+        call.kwargs["service"]: call.kwargs["start"]
+        for call in api.set_data_fetch.call_args_list
+    }
+    assert starts[DAILY_CONSUM].date() == activation
+    assert starts[DAILY_PROD].date() < activation
 
 
 # ---------------------------------------------------------------------------

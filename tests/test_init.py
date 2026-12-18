@@ -18,6 +18,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.myelectricaldata import (
     async_migrate_entry,
+    async_remove_entry,
     async_unload_entry,
 )
 from custom_components.myelectricaldata.const import (
@@ -159,3 +160,17 @@ async def test_migrate_entry_v4_drops_legacy_token(hass):
     assert CONF_TOKEN not in entry.options[CONF_AUTH]
     assert CONF_CLIENT_ID not in entry.options[CONF_AUTH]
     assert entry.options[CONF_AUTH][CONF_SUBSCRIPTION] == ATTR_HPHC
+
+
+async def test_async_remove_entry_drops_start_floor_store(
+    hass, config_entry, hass_storage
+):
+    """Removing an entry deletes the start floors learnt for it."""
+    key = f"{DOMAIN}.{config_entry.entry_id}.start_floor"
+    hass_storage[key] = {"version": 1, "key": key, "data": {"x": "2026-12-01"}}
+    config_entry.add_to_hass(hass)
+
+    await async_remove_entry(hass, config_entry)
+    await hass.async_block_till_done()
+
+    assert key not in hass_storage
