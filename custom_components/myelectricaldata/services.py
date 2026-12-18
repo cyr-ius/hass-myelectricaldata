@@ -19,6 +19,7 @@ from homeassistant.core import (
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.recorder import get_instance
+from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.util import dt as dt_util
 from myelectricaldatapy import (
     Enedis,
@@ -408,12 +409,14 @@ async def async_services(hass: HomeAssistant):
         schema=SELF_CONSUMPTION_SCHEMA,
         supports_response=SupportsResponse.ONLY,
     )
-    hass.services.async_register(
-        DOMAIN, FETCH_SERVICE, async_reload_history, schema=HISTORY_SERVICE_SCHEMA
+    # These services delete or rewrite recorder statistics, or spend the
+    # owner's daily API quota: only administrators may call them.
+    async_register_admin_service(
+        hass, DOMAIN, FETCH_SERVICE, async_reload_history, HISTORY_SERVICE_SCHEMA
     )
-    hass.services.async_register(
-        DOMAIN, CLEAR_SERVICE, async_clear, schema=CLEAR_SERVICE_SCHEMA
+    async_register_admin_service(
+        hass, DOMAIN, CLEAR_SERVICE, async_clear, CLEAR_SERVICE_SCHEMA
     )
-    hass.services.async_register(
-        DOMAIN, REBUILD_SERVICE, async_rebuild, schema=CLEAR_SERVICE_SCHEMA
+    async_register_admin_service(
+        hass, DOMAIN, REBUILD_SERVICE, async_rebuild, CLEAR_SERVICE_SCHEMA
     )

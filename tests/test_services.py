@@ -7,7 +7,12 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.core import Context
+from homeassistant.exceptions import (
+    HomeAssistantError,
+    ServiceValidationError,
+    Unauthorized,
+)
 from homeassistant.util import dt as dt_util
 from myelectricaldatapy import (
     ATTR_PRICE,
@@ -150,6 +155,43 @@ async def test_reload_history_skips_import_when_nothing_collected(
         )
 
     mock_import.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("service", "data"),
+    [
+        (
+            FETCH_SERVICE,
+            {
+                CONF_ENTRY: "entry",
+                CONF_SERVICE: DAILY_CONSUM,
+                CONF_START_DATE: "2026-01-01 00:00:00",
+                CONF_END_DATE: "2026-01-02 00:00:00",
+            },
+        ),
+        (CLEAR_SERVICE, {CONF_STATISTIC_ID: f"sensor.{DOMAIN}_1_consumption"}),
+        (REBUILD_SERVICE, {CONF_STATISTIC_ID: f"sensor.{DOMAIN}_1_consumption"}),
+    ],
+)
+async def test_destructive_services_require_admin(
+    hass, hass_read_only_user, service, data
+):
+    """A non-admin user cannot fetch, clear or rebuild statistics."""
+    await async_services(hass)
+    with (
+        patch(f"{SERVICES}.get_instance") as mock_get_instance,
+        patch(f"{SERVICES}.async_rebuild_statistics") as mock_rebuild,
+        pytest.raises(Unauthorized),
+    ):
+        await hass.services.async_call(
+            DOMAIN,
+            service,
+            data,
+            blocking=True,
+            context=Context(user_id=hass_read_only_user.id),
+        )
+    mock_get_instance.assert_not_called()
+    mock_rebuild.assert_not_called()
 
 
 async def test_clear_service_rejects_foreign_statistic_id(hass):
