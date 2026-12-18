@@ -11,12 +11,12 @@ dependencies = []
 packages = []
 
 [dependency-groups]
-lint = ["prek"]
+lint = ["prek>=0.6.1"]
 dev = [
   "myelectricaldatapy==5.1.0",
   {include-group = "lint"},
-  "pytest-homeassistant-custom-component",
-  "pytest-asyncio",
+  "pytest-homeassistant-custom-component>=0.13.375",
+  "pytest-asyncio>=1.4.0",
 ]
 
 [tool.pytest.ini_options]

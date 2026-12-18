@@ -1183,11 +1183,11 @@ lint = [
 [package.metadata.requires-dev]
 dev = [
     { name = "myelectricaldatapy", specifier = "==5.1.0" },
-    { name = "prek" },
-    { name = "pytest-asyncio" },
-    { name = "pytest-homeassistant-custom-component" },
+    { name = "prek", specifier = ">=0.6.1" },
+    { name = "pytest-asyncio", specifier = ">=1.4.0" },
+    { name = "pytest-homeassistant-custom-component", specifier = ">=0.13.375" },
 ]
-lint = [{ name = "prek" }]
+lint = [{ name = "prek", specifier = ">=0.6.1" }]
 
 [[package]]
 name = "hass-nabucasa"
