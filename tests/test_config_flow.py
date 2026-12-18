@@ -622,7 +622,7 @@ async def test_options_flow_rules_add_then_delete_interval(hass, config_entry):
         result["flow_id"],
         {
             "step_id": CONF_CONSUMPTION,
-            CONF_RULE_ID: "1",
+            CONF_RULE_ID: "3",
             CONF_RULE_START_TIME: "01:00:00",
             CONF_RULE_END_TIME: "06:00:00",
         },
@@ -631,7 +631,7 @@ async def test_options_flow_rules_add_then_delete_interval(hass, config_entry):
 
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {CONF_SERVICE: DETAIL_CONSUM, ATTR_INTERVALS: "1"},
+        {CONF_SERVICE: DETAIL_CONSUM, ATTR_INTERVALS: "3"},
     )
     assert result["step_id"] == "rules"
     result = await hass.config_entries.options.async_configure(
