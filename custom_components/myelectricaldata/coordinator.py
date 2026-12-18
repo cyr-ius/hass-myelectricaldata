@@ -43,8 +43,6 @@ from .const import (
     CONF_ECOWATT,
     CONF_PDL,
     CONF_PRODUCTION,
-    CONF_RULE_END_TIME,
-    CONF_RULE_START_TIME,
     CONF_SERVICE,
     CONF_SUBSCRIPTION,
     CONF_SUMMARY,
@@ -62,6 +60,7 @@ from .helpers import (
     async_migrate_legacy_statistics,
     async_rebuild_statistics,
     build_sensor_items,
+    collected_intervals,
     format_offpeak,
     next_date,
     parse_offpeak_hours,
@@ -265,10 +264,7 @@ class EnedisDataUpdateCoordinator(DataUpdateCoordinator):
             opt = options.get(mode, {})
             if not (service := opt.get(CONF_SERVICE)):
                 continue
-            intervals = [
-                (interval[CONF_RULE_START_TIME], interval[CONF_RULE_END_TIME])
-                for interval in opt.get(ATTR_INTERVALS, {}).values()
-            ]
+            intervals = collected_intervals(options, mode)
             statistic_ids.update(
                 item[CONF_ENTITY_ID]
                 for item in build_sensor_items(
@@ -524,10 +520,7 @@ class EnedisDataUpdateCoordinator(DataUpdateCoordinator):
         requested: dict[str, dt] = {}
         for mode, opt in dict_opts.items():
             service: EnergyCollect = opt.get(CONF_SERVICE)
-            intervals = [
-                (interval[CONF_RULE_START_TIME], interval[CONF_RULE_END_TIME])
-                for interval in opt.get(ATTR_INTERVALS, {}).values()
-            ]
+            intervals = collected_intervals(options, mode)
             prices = read_prices(
                 options,
                 mode,

@@ -15,10 +15,13 @@ from homeassistant.components.recorder.statistics import (
 from homeassistant.const import UnitOfEnergy
 from homeassistant.util import dt as dt_util
 from myelectricaldatapy import (
+    ATTR_HPHC,
+    ATTR_INTERVALS,
     ATTR_OFFPEAK,
     ATTR_PRICE,
     ATTR_PRICES,
     ATTR_STANDARD,
+    ATTR_TEMPO,
     DAILY_CONSUM,
     DAILY_PROD,
     DETAIL_CONSUM,
@@ -28,8 +31,12 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
 )
 
 from custom_components.myelectricaldata.const import (
+    CONF_AUTH,
     CONF_CONSUMPTION,
     CONF_PRODUCTION,
+    CONF_RULE_END_TIME,
+    CONF_RULE_START_TIME,
+    CONF_SUBSCRIPTION,
     DEFAULT_CC_PRICE,
     DEFAULT_CONSUMPTION_TEMPO,
     DEFAULT_PC_PRICE,
@@ -43,6 +50,7 @@ from custom_components.myelectricaldata.helpers import (
     async_migrate_legacy_statistics,
     async_rebuild_statistics,
     build_sensor_items,
+    collected_intervals,
     next_date,
     parse_offpeak_hours,
     read_prices,
@@ -106,6 +114,8 @@ def test_build_sensor_items_detail_without_intervals_is_single_bucket(hass):
     )
     assert len(items) == 1
     assert items[0]["note"] == ATTR_STANDARD
+    # Same unique_id as the "consumption_standard" sensor (issue #176).
+    assert items[0]["unique_id"] == f"{PDL}_{CONF_CONSUMPTION}_{ATTR_STANDARD}"
 
 
 def test_build_sensor_items_detail_with_intervals_splits_std_offpeak(hass):
@@ -124,6 +134,40 @@ def test_build_sensor_items_detail_with_intervals_splits_std_offpeak(hass):
     prefix = f"{PDL}_{CONF_CONSUMPTION}_"
     suffixes = {item["unique_id"].removeprefix(prefix) for item in items}
     assert suffixes == {"full", "full_cost", "offpeak", "offpeak_cost"}
+
+
+# ---------------------------------------------------------------------------
+# collected_intervals
+# ---------------------------------------------------------------------------
+
+_WINDOWS = {
+    "1": {CONF_RULE_START_TIME: "22:30:00", CONF_RULE_END_TIME: "23:59:59"},
+    "2": {CONF_RULE_START_TIME: "00:00:00", CONF_RULE_END_TIME: "06:30:00"},
+}
+
+
+@pytest.mark.parametrize("subscription", [ATTR_HPHC, ATTR_TEMPO])
+def test_collected_intervals_split_hphc_and_tempo(subscription):
+    """HP/HC and Tempo consumption is split by the configured windows."""
+    options = {
+        CONF_AUTH: {CONF_SUBSCRIPTION: subscription},
+        CONF_CONSUMPTION: {ATTR_INTERVALS: _WINDOWS},
+    }
+    assert collected_intervals(options, CONF_CONSUMPTION) == [
+        ("22:30:00", "23:59:59"),
+        ("00:00:00", "06:30:00"),
+    ]
+
+
+def test_collected_intervals_ignored_for_standard_subscription():
+    """Windows left on a Standard subscription are not split by (issue #176)."""
+    options = {
+        CONF_AUTH: {CONF_SUBSCRIPTION: ATTR_STANDARD},
+        CONF_CONSUMPTION: {ATTR_INTERVALS: _WINDOWS},
+        CONF_PRODUCTION: {ATTR_INTERVALS: _WINDOWS},
+    }
+    assert collected_intervals(options, CONF_CONSUMPTION) == []
+    assert collected_intervals(options, CONF_PRODUCTION) == []
 
 
 # ---------------------------------------------------------------------------

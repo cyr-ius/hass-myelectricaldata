@@ -425,6 +425,20 @@ def test_default_settings_untouched_for_standard_subscription():
     assert result[CONF_CONSUMPTION][CONF_SERVICE] == DAILY_CONSUM
 
 
+def test_default_settings_drops_windows_for_standard_subscription():
+    """A Standard subscription keeps no offpeak windows (issue #176)."""
+    data = {
+        CONF_AUTH: {CONF_SUBSCRIPTION: ATTR_STANDARD},
+        CONF_CONSUMPTION: {
+            CONF_SERVICE: DETAIL_CONSUM,
+            ATTR_INTERVALS: {"1": {"a": 1}},
+            CONF_AUTO_OFFPEAK: False,
+        },
+    }
+    result = default_settings(data)
+    assert result[CONF_CONSUMPTION] == {CONF_SERVICE: DETAIL_CONSUM}
+
+
 @pytest.mark.parametrize("subscription", [ATTR_HPHC, ATTR_TEMPO])
 def test_default_settings_forces_detail_service(subscription):
     """HP/HC and Tempo force the detail service with default offpeak intervals."""
