@@ -425,6 +425,20 @@ def test_default_settings_untouched_for_standard_subscription():
     assert result[CONF_CONSUMPTION][CONF_SERVICE] == DAILY_CONSUM
 
 
+def test_default_settings_drops_windows_for_standard_subscription():
+    """A Standard subscription keeps no offpeak windows (issue #176)."""
+    data = {
+        CONF_AUTH: {CONF_SUBSCRIPTION: ATTR_STANDARD},
+        CONF_CONSUMPTION: {
+            CONF_SERVICE: DETAIL_CONSUM,
+            ATTR_INTERVALS: {"1": {"a": 1}},
+            CONF_AUTO_OFFPEAK: False,
+        },
+    }
+    result = default_settings(data)
+    assert result[CONF_CONSUMPTION] == {CONF_SERVICE: DETAIL_CONSUM}
+
+
 @pytest.mark.parametrize("subscription", [ATTR_HPHC, ATTR_TEMPO])
 def test_default_settings_forces_detail_service(subscription):
     """HP/HC and Tempo force the detail service with default offpeak intervals."""
@@ -552,9 +566,32 @@ async def test_options_flow_consumption_step_updates_service(hass, config_entry)
     assert result["type"] is FlowResultType.MENU
 
 
+def _add_hphc_entry(hass, config_entry) -> None:
+    """Add the entry to hass as an HP/HC subscription, without contract hours."""
+    config_entry.add_to_hass(hass)
+    options = dict(config_entry.options)
+    options[CONF_AUTH] = {**options[CONF_AUTH], CONF_SUBSCRIPTION: ATTR_HPHC}
+    hass.config_entries.async_update_entry(config_entry, options=options)
+
+
+async def test_options_flow_standard_has_no_interval_selector(hass, config_entry):
+    """A Standard subscription offers no offpeak windows (issue #176)."""
+    config_entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": CONF_CONSUMPTION}
+    )
+    assert result["step_id"] == CONF_CONSUMPTION
+    assert ATTR_INTERVALS not in result["data_schema"].schema
+
+
+@patch(
+    "custom_components.myelectricaldata.config_flow._async_contract_intervals",
+    AsyncMock(return_value={}),
+)
 async def test_options_flow_add_new_interval_shows_rules_form(hass, config_entry):
     """Selecting the 'add new interval' entry shows the rules form."""
-    config_entry.add_to_hass(hass)
+    _add_hphc_entry(hass, config_entry)
     result = await hass.config_entries.options.async_init(config_entry.entry_id)
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"next_step_id": CONF_CONSUMPTION}
@@ -566,9 +603,13 @@ async def test_options_flow_add_new_interval_shows_rules_form(hass, config_entry
     assert result["step_id"] == "rules"
 
 
+@patch(
+    "custom_components.myelectricaldata.config_flow._async_contract_intervals",
+    AsyncMock(return_value={}),
+)
 async def test_options_flow_rules_add_then_delete_interval(hass, config_entry):
     """A new interval can be added, then deleted, via the rules form."""
-    config_entry.add_to_hass(hass)
+    _add_hphc_entry(hass, config_entry)
     result = await hass.config_entries.options.async_init(config_entry.entry_id)
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"next_step_id": CONF_CONSUMPTION}
@@ -581,7 +622,7 @@ async def test_options_flow_rules_add_then_delete_interval(hass, config_entry):
         result["flow_id"],
         {
             "step_id": CONF_CONSUMPTION,
-            CONF_RULE_ID: "1",
+            CONF_RULE_ID: "3",
             CONF_RULE_START_TIME: "01:00:00",
             CONF_RULE_END_TIME: "06:00:00",
         },
@@ -590,7 +631,7 @@ async def test_options_flow_rules_add_then_delete_interval(hass, config_entry):
 
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {CONF_SERVICE: DETAIL_CONSUM, ATTR_INTERVALS: "1"},
+        {CONF_SERVICE: DETAIL_CONSUM, ATTR_INTERVALS: "3"},
     )
     assert result["step_id"] == "rules"
     result = await hass.config_entries.options.async_configure(

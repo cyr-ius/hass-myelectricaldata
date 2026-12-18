@@ -29,10 +29,13 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util import slugify
 from homeassistant.util.unit_conversion import EnergyConverter
 from myelectricaldatapy.const import (
+    ATTR_HPHC,
+    ATTR_INTERVALS,
     ATTR_OFFPEAK,
     ATTR_PRICE,
     ATTR_PRICES,
     ATTR_STANDARD,
+    ATTR_TEMPO,
     DAILY_CONSUM,
     DAILY_PROD,
     DETAIL_CONSUM,
@@ -41,11 +44,13 @@ from myelectricaldatapy.const import (
 from sqlalchemy import ColumnElement, delete
 
 from .const import (
+    CONF_AUTH,
     CONF_CONSUMPTION,
     CONF_OFFER_PRICES,
     CONF_PRODUCTION,
     CONF_RULE_END_TIME,
     CONF_RULE_START_TIME,
+    CONF_SUBSCRIPTION,
     CONF_SUBSCRIPTION_PRICE,
     DEFAULT_CC_PRICE,
     DEFAULT_CONSUMPTION_TEMPO,
@@ -132,13 +137,14 @@ def build_sensor_items(
     is configured.
     """
     is_detail = service in (DETAIL_CONSUM, DETAIL_PROD)
-    notes = (
-        [ATTR_STANDARD, ATTR_OFFPEAK] if is_detail and intervals else [ATTR_STANDARD]
-    )
+    split = is_detail and bool(intervals)
+    notes = [ATTR_STANDARD, ATTR_OFFPEAK] if split else [ATTR_STANDARD]
 
     items: list[dict[str, Any]] = []
     for note in notes:
-        if not is_detail:
+        # A single bucket is the "standard" sensor whatever the service; only
+        # an offpeak split names its buckets "full" (peak hours) / "offpeak".
+        if not split:
             suffix = ATTR_STANDARD
         elif note == ATTR_STANDARD:
             suffix = "full"
@@ -169,6 +175,24 @@ def build_sensor_items(
             )
     _LOGGER.debug("[items] %s", items)
     return items
+
+
+def collected_intervals(options: Mapping[str, Any], mode: str) -> list[tuple[str, str]]:
+    """Return the offpeak windows the load curve of ``mode`` is split by.
+
+    Only HP/HC and Tempo consumption is split: the Standard subscription bills
+    a single rate and only gets the "standard" sensors, so windows left in its
+    options (or production ones) would send the data to sensors that do not
+    exist (issue #176).
+    """
+    if mode != CONF_CONSUMPTION or options.get(CONF_AUTH, {}).get(
+        CONF_SUBSCRIPTION
+    ) not in (ATTR_HPHC, ATTR_TEMPO):
+        return []
+    return [
+        (interval[CONF_RULE_START_TIME], interval[CONF_RULE_END_TIME])
+        for interval in options.get(mode, {}).get(ATTR_INTERVALS, {}).values()
+    ]
 
 
 def uses_offer_prices(options: Mapping[str, Any]) -> bool:

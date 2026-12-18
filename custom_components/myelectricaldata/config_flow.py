@@ -899,15 +899,22 @@ class MyElectricalDataOptionsFlowHandler(_RulesFlowMixin, config_entries.Options
                         translation_key="consumption_choice",
                     )
                 ),
-                vol.Optional(ATTR_INTERVALS): SelectSelector(
-                    SelectSelectorConfig(
-                        options=self.get_intervals(step_id),
-                        mode=SelectSelectorMode.LIST,
-                        translation_key="interval_key",
-                    )
-                ),
             }
         )
+        # Standard bills a single rate: offpeak windows would only split the
+        # data into sensors it does not have (issue #176).
+        if forces_detail:
+            data_schema = data_schema.extend(
+                {
+                    vol.Optional(ATTR_INTERVALS): SelectSelector(
+                        SelectSelectorConfig(
+                            options=self.get_intervals(step_id),
+                            mode=SelectSelectorMode.LIST,
+                            translation_key="interval_key",
+                        )
+                    ),
+                }
+            )
         if user_input is not None:
             self._data[step_id].update({CONF_SERVICE: user_input.get(CONF_SERVICE)})
             if sel_interval := user_input.get(ATTR_INTERVALS):
@@ -1018,6 +1025,13 @@ def default_settings(data: dict[str, Any]):
             **consumption,
             CONF_SERVICE: DETAIL_CONSUM,
             ATTR_INTERVALS: consumption.get(ATTR_INTERVALS) or _default_intervals(),
+        }
+    elif consumption and auth.get(CONF_SUBSCRIPTION) == ATTR_STANDARD:
+        # Single rate: no offpeak windows to split by (issue #176).
+        data[CONF_CONSUMPTION] = {
+            key: value
+            for key, value in consumption.items()
+            if key not in (ATTR_INTERVALS, CONF_AUTO_OFFPEAK)
         }
 
     return data

@@ -30,7 +30,6 @@ from myelectricaldatapy import (
     self_consumption,
 )
 from myelectricaldatapy.const import (
-    ATTR_INTERVALS,
     ATTR_OFFPEAK,
     ATTR_PRICE,
     ATTR_STANDARD,
@@ -52,8 +51,6 @@ from .const import (
     CONF_PDL,
     CONF_PRODUCTION,
     CONF_PROVIDER,
-    CONF_RULE_END_TIME,
-    CONF_RULE_START_TIME,
     CONF_SERVICE,
     CONF_START_DATE,
     CONF_STATISTIC_ID,
@@ -70,6 +67,7 @@ from .helpers import (
     async_import_sensor_statistics,
     async_rebuild_statistics,
     build_sensor_items,
+    collected_intervals,
     read_prices,
 )
 
@@ -230,11 +228,7 @@ async def async_services(hass: HomeAssistant):
             if service in [DAILY_CONSUM, DETAIL_CONSUM]
             else CONF_PRODUCTION
         )
-        intervals = options.get(mode, {}).get(ATTR_INTERVALS, {})
-        intervals = [
-            (interval[CONF_RULE_START_TIME], interval[CONF_RULE_END_TIME])
-            for interval in intervals.values()
-        ]
+        intervals = collected_intervals(options, mode)
 
         # Set price: use the call's override if given, otherwise fall back to
         # the tariff configured via the config/options flow (the source of
