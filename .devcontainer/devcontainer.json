@@ -17,8 +17,7 @@
         "charliermarsh.ruff",
         "esbenp.prettier-vscode",
         "ms-vscode-remote.remote-containers",
-        "streetsidesoftware.code-spell-checker",
-        "anthropic.claude-code"
+        "streetsidesoftware.code-spell-checker"
       ],
       "settings": {
         // ── Python ──────────────────────────────────────────────────────
@@ -52,8 +51,5 @@
         "files.trimTrailingWhitespace": true
       }
     }
-  },
-  "mounts": [
-    "source=${env:HOME}/.claude,target=/home/vscode/.claude,type=bind,consistency=cached"
-  ]
+  }
 }

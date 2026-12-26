@@ -11,7 +11,7 @@ from myelectricaldatapy import (
     DAILY_CONSUM,
     DAILY_PROD,
 )
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.myelectricaldata.const import (
     CONF_AUTH,
@@ -24,16 +24,12 @@ from custom_components.myelectricaldata.const import (
     DOMAIN,
 )
 
-pytest_plugins = "pytest_homeassistant_custom_component"
-
 
 @pytest.fixture
-def load_integration(recorder_mock, enable_custom_integrations):
+def load_integration(recorder_mock):
     """Make the myelectricaldata custom component (and its recorder dep) loadable.
 
-    ``recorder_mock`` must resolve before ``hass`` is fully initialized, so it
-    is listed first here, ahead of ``enable_custom_integrations`` which merely
-    reuses the already-cached ``hass`` instance.
+    ``recorder_mock`` must resolve before ``hass`` is fully initialized.
     """
     return
 
