@@ -45,7 +45,7 @@ from custom_components.myelectricaldata.const import (
 
 
 @pytest.fixture(autouse=True)
-def auto_setup(recorder_mock, enable_custom_integrations):
+def auto_setup(recorder_mock):
     """Make the custom component (and its recorder dep) loadable.
 
     ``recorder_mock`` is resolved before ``hass`` is fully initialized since
